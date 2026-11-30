@@ -1,14 +1,119 @@
+@import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;800&display=swap');
+
+:root {
+  --bg-deep: #05050e; /* Глубокий космос */
+  --bg-card: rgba(18, 14, 30, 0.75); /* Стеклянная карточка */
+  --neon-blue: #00f0ff; /* Биолюминесцентный голубой */
+  --neon-purple: #9d4edd; /* Насыщенный фиолетовый */
+  --text-main: #e0e0ff;
+  --text-muted: #8a8a9d;
+  --border-glow: rgba(0, 240, 255, 0.25);
+}
+
 body {
-  font-family: 'SF Pro Text', 'SF Pro Icons', 'Helvetica Neue', 'Helvetica',
-    'Arial', sans-serif;
-  margin: 0 auto;
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-deep);
+  background-image: 
+    radial-gradient(circle at 10% 20%, rgba(0, 240, 255, 0.08) 0%, transparent 40%),
+    radial-gradient(circle at 90% 80%, rgba(157, 78, 221, 0.12) 0%, transparent 50%);
+  background-attachment: fixed;
+  color: var(--text-main);
+  font-family: 'Montserrat', sans-serif;
+  min-height: 100vh;
+}
+
+/* Карточка в стиле Пандоры */
+.pandora-card {
+  background: var(--bg-card);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--border-glow);
+  border-radius: 20px;
+  padding: 40px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5), 0 0 20px rgba(0, 240, 255, 0.05);
+  width: 100%;
+  max-width: 420px;
+  box-sizing: border-box;
+}
+
+/* Заголовки */
+.pandora-title {
+  text-align: center;
+  font-size: 28px;
+  font-weight: 800;
+  margin-bottom: 30px;
+  background: linear-gradient(90deg, var(--neon-blue), var(--neon-purple));
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  text-shadow: 0 0 20px rgba(0, 240, 255, 0.2);
+}
+
+/* Поля ввода */
+.pandora-input {
+  width: 100%;
+  padding: 15px;
+  background: rgba(0, 0, 0, 0.4);
+  border: 1px solid rgba(138, 43, 226, 0.4);
+  border-radius: 10px;
+  color: #fff;
   font-size: 16px;
-  line-height: 1.65;
-  word-break: break-word;
-  font-kerning: auto;
-  font-variant: normal;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  text-rendering: optimizeLegibility;
-  hyphens: auto;
+  font-family: 'Montserrat', sans-serif;
+  box-sizing: border-box;
+  transition: all 0.3s ease;
+}
+
+.pandora-input::placeholder {
+  color: var(--text-muted);
+}
+
+.pandora-input:focus {
+  outline: none;
+  border-color: var(--neon-blue);
+  box-shadow: 0 0 15px rgba(0, 240, 255, 0.2);
+}
+
+/* Кнопка */
+.pandora-button {
+  width: 100%;
+  padding: 15px;
+  margin-top: 10px;
+  background: linear-gradient(90deg, var(--neon-purple) 0%, var(--neon-blue) 100%);
+  border: none;
+  border-radius: 10px;
+  color: #fff;
+  font-weight: 800;
+  font-size: 16px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  box-shadow: 0 0 15px rgba(157, 78, 221, 0.4);
+}
+
+.pandora-button:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 0 25px rgba(0, 240, 255, 0.5);
+}
+
+.pandora-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.pandora-link {
+  color: var(--neon-blue);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.pandora-error {
+  color: #ff4d4d;
+  text-align: center;
+  background: rgba(255, 77, 77, 0.1);
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 77, 77, 0.3);
+  margin-bottom: 20px;
+  font-size: 14px;
 }
