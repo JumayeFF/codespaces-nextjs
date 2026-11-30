@@ -1,71 +1,32 @@
-import { useCallback, useEffect, useState } from 'react'
-import Button from '../components/Button'
-import ClickCount from '../components/ClickCount'
-import styles from '../styles/home.module.css'
+import { useEffect } from 'react'
+import { supabase } from '../lib/supabase'
+import { useRouter } from 'next/router'
 
-function throwError() {
-  console.log(
-    // The function body() is not defined
-    document.body()
-  )
-}
-
-function Home() {
-  const [count, setCount] = useState(0)
-  const increment = useCallback(() => {
-    setCount((v) => v + 1)
-  }, [setCount])
+export default function Home() {
+  const router = useRouter()
 
   useEffect(() => {
-    const r = setInterval(() => {
-      increment()
-    }, 1000)
+    const checkUser = async () => {
+      // Проверяем, залогинен ли пользователь
+      const { data: { session } } = await supabase.auth.getSession()
 
-    return () => {
-      clearInterval(r)
+      if (session) {
+        // Если да — отправляем в профиль
+        router.push('/profile')
+      } else {
+        // Если нет — на страницу входа
+        router.push('/login')
+      }
     }
-  }, [increment])
+    checkUser()
+  }, [router])
 
+  // Пока идет проверка, показываем неоновый экран загрузки
   return (
-    <main className={styles.main}>
-      <h1>Fast Refresh Demo</h1>
-      <p>
-        Fast Refresh is a Next.js feature that gives you instantaneous feedback
-        on edits made to your React components, without ever losing component
-        state.
-      </p>
-      <hr className={styles.hr} />
-      <div>
-        <p>
-          Auto incrementing value. The counter won't reset after edits or if
-          there are errors.
-        </p>
-        <p>Current value: {count}</p>
-      </div>
-      <hr className={styles.hr} />
-      <div>
-        <p>Component with state.</p>
-        <ClickCount />
-      </div>
-      <hr className={styles.hr} />
-      <div>
-        <p>
-          The button below will throw 2 errors. You'll see the error overlay to
-          let you know about the errors but it won't break the page or reset
-          your state.
-        </p>
-        <Button
-          onClick={(e) => {
-            setTimeout(() => document.parentNode(), 0)
-            throwError()
-          }}
-        >
-          Throw an Error
-        </Button>
-      </div>
-      <hr className={styles.hr} />
-    </main>
+    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg-deep)' }}>
+      <h1 style={{ color: 'var(--neon-blue)', fontSize: '24px', fontFamily: 'Montserrat, sans-serif' }}>
+        Загрузка Пандоры...
+      </h1>
+    </div>
   )
 }
-
-export default Home
