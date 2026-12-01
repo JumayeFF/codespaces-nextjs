@@ -25,7 +25,10 @@ export default function Chats() {
     0
   )
 
-  // Передаём количество непрочитанных сообщений сайдбару
+  // =========================================
+  // UNREAD COUNTER
+  // =========================================
+
   const publishUnreadCount = useCallback((count) => {
     if (typeof window === 'undefined') return
 
@@ -64,6 +67,10 @@ export default function Chats() {
     }
   }, [])
 
+  // =========================================
+  // SCROLL TO BOTTOM
+  // =========================================
+
   const scrollToBottom = useCallback((behavior = 'auto') => {
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
@@ -79,7 +86,10 @@ export default function Chats() {
     })
   }, [])
 
-  // Обновление списка непрочитанных сообщений
+  // =========================================
+  // REFRESH UNREAD MESSAGES
+  // =========================================
+
   const refreshUnread = useCallback(async (currentUser, currentConversations) => {
     if (!currentUser) return
 
@@ -107,7 +117,10 @@ export default function Chats() {
     updateUnreadState(data || [])
   }, [updateUnreadState])
 
-  // Обновление списка диалогов
+  // =========================================
+  // REFRESH CONVERSATIONS
+  // =========================================
+
   const refreshConversations = useCallback(async (currentUser) => {
     if (!currentUser) return
 
@@ -128,38 +141,44 @@ export default function Chats() {
     await refreshUnread(currentUser, data || [])
   }, [refreshUnread])
 
-  // Пометить входящие сообщения диалога прочитанными
+  // =========================================
+  // MARK CONVERSATION AS READ
+  // =========================================
+
   const markConversationRead = useCallback(async (conversationId, currentUser) => {
-  if (!conversationId || !currentUser) return
+    if (!conversationId || !currentUser) return
 
-  const { error: readError } = await supabase.rpc(
-    'mark_conversation_messages_read',
-    {
-      p_conversation_id: conversationId,
-    }
-  )
-
-  if (readError) {
-    console.error('Не удалось отметить сообщения прочитанными:', readError)
-    setError('Не удалось обновить статус прочтения: ' + readError.message)
-    return
-  }
-
-  setUnreadByConversation((previous) => {
-    const updated = { ...previous }
-    delete updated[conversationId]
-
-    const total = Object.values(updated).reduce(
-      (sum, count) => sum + count,
-      0
+    const { error: readError } = await supabase.rpc(
+      'mark_conversation_messages_read',
+      {
+        p_conversation_id: conversationId,
+      }
     )
 
-    publishUnreadCount(total)
-    return updated
-  })
-}, [publishUnreadCount])
+    if (readError) {
+      console.error('Не удалось отметить сообщения прочитанными:', readError)
+      setError('Не удалось обновить статус прочтения: ' + readError.message)
+      return
+    }
 
-  // Первоначальная загрузка
+    setUnreadByConversation((previous) => {
+      const updated = { ...previous }
+      delete updated[conversationId]
+
+      const total = Object.values(updated).reduce(
+        (sum, count) => sum + count,
+        0
+      )
+
+      publishUnreadCount(total)
+      return updated
+    })
+  }, [publishUnreadCount])
+
+  // =========================================
+  // INITIAL LOAD
+  // =========================================
+
   useEffect(() => {
     if (!router.isReady) return
 
@@ -333,7 +352,10 @@ export default function Chats() {
     }
   }, [router.isReady, targetUserId, router, refreshUnread])
 
-  // Глобальное обновление через Supabase Realtime
+  // =========================================
+  // SUPABASE REALTIME
+  // =========================================
+
   useEffect(() => {
     if (!user) return
 
@@ -371,7 +393,7 @@ export default function Chats() {
             scrollToBottom('smooth')
           }
 
-          // Пересчитываем непрочитанные при любом изменении сообщений
+          // Пересчитываем непрочитанные сообщения
           await refreshUnread(user, conversations)
         }
       )
@@ -401,7 +423,10 @@ export default function Chats() {
     scrollToBottom,
   ])
 
-  // Загрузка сообщений выбранного диалога
+  // =========================================
+  // FETCH MESSAGES
+  // =========================================
+
   useEffect(() => {
     if (!activeConversation || !user) return
 
@@ -438,7 +463,10 @@ export default function Chats() {
     scrollToBottom('auto')
   }, [messages, scrollToBottom])
 
-  // Открыть диалог
+  // =========================================
+  // OPEN CONVERSATION
+  // =========================================
+
   const openConversation = async (conversation) => {
     setError('')
     setMessages([])
@@ -450,7 +478,10 @@ export default function Chats() {
     }
   }
 
-  // Вернуться к списку чатов
+  // =========================================
+  // BACK TO CONVERSATIONS
+  // =========================================
+
   const backToChats = () => {
     setActiveConversation(null)
     setMessages([])
@@ -462,7 +493,10 @@ export default function Chats() {
     }
   }
 
-  // Отправить сообщение
+  // =========================================
+  // SEND MESSAGE
+  // =========================================
+
   const handleSendMessage = async (event) => {
     event.preventDefault()
 
@@ -533,6 +567,10 @@ export default function Chats() {
     }
   }
 
+  // =========================================
+  // HELPERS
+  // =========================================
+
   const getOtherUserId = (conversation) =>
     conversation.participant_one === user?.id
       ? conversation.participant_two
@@ -545,6 +583,10 @@ export default function Chats() {
   const activeProfile = activeOtherId
     ? profiles[activeOtherId]
     : null
+
+  // =========================================
+  // LOADING
+  // =========================================
 
   if (loading) {
     return (
@@ -580,12 +622,17 @@ export default function Chats() {
     )
   }
 
+  // =========================================
+  // MAIN RENDER
+  // =========================================
+
   return (
     <div
       className={`chat-layout ${
         activeConversation ? 'chat-is-open' : 'chat-list-open'
       }`}
     >
+      {/* CONVERSATION LIST */}
       <aside className="conversation-list">
         <div className="list-heading">
           <div>
@@ -650,9 +697,11 @@ export default function Chats() {
         </div>
       </aside>
 
+      {/* CHAT WINDOW */}
       <main className="chat-window">
         {activeConversation ? (
           <>
+            {/* CHAT HEADER */}
             <header className="chat-header">
               <button
                 type="button"
@@ -685,7 +734,11 @@ export default function Chats() {
               </div>
             </header>
 
-            <div className="messages-container" ref={messagesContainerRef}>
+            {/* MESSAGES SCROLL AREA */}
+            <div
+              className="messages-container"
+              ref={messagesContainerRef}
+            >
               <div className="messages-list">
                 {messages.length === 0 && (
                   <div className="empty-messages">
@@ -723,6 +776,7 @@ export default function Chats() {
 
             {error && <div className="chat-error">{error}</div>}
 
+            {/* MESSAGE INPUT */}
             <form className="message-form" onSubmit={handleSendMessage}>
               <input
                 type="text"
@@ -753,6 +807,10 @@ export default function Chats() {
         )}
       </main>
 
+      {/* =====================================
+          STYLES
+      ===================================== */}
+
       <style jsx>{`
         .chat-layout {
           --chat-blue: #8299ed;
@@ -779,6 +837,10 @@ export default function Chats() {
         .chat-layout *::after {
           box-sizing: border-box;
         }
+
+        /* =====================================
+           CONVERSATION SIDEBAR
+        ===================================== */
 
         .conversation-list {
           position: relative;
@@ -852,12 +914,13 @@ export default function Chats() {
         }
 
         .conversation-items {
-          flex: 1;
+          flex: 1 1 0%;
           min-height: 0;
           overflow-y: auto;
           overflow-x: hidden;
           padding: 10px;
           overscroll-behavior: contain;
+          -webkit-overflow-scrolling: touch;
         }
 
         .conversation-item {
@@ -1012,10 +1075,14 @@ export default function Chats() {
           line-height: 1.6;
         }
 
+        /* =====================================
+           CHAT WINDOW
+        ===================================== */
+
         .chat-window {
           position: relative;
           isolation: isolate;
-          flex: 1;
+          flex: 1 1 0%;
           min-width: 0;
           min-height: 0;
           height: 100%;
@@ -1048,6 +1115,10 @@ export default function Chats() {
           left: 10%;
           background: rgba(94,135,205,.045);
         }
+
+        /* =====================================
+           CHAT HEADER
+        ===================================== */
 
         .chat-header {
           position: relative;
@@ -1145,21 +1216,33 @@ export default function Chats() {
           cursor: pointer;
         }
 
+        /* =====================================
+           MESSAGES SCROLL CONTAINER
+        ===================================== */
+
         .messages-container {
           position: relative;
           z-index: 1;
-          flex: 1 1 0;
+
+          flex: 1 1 0%;
           min-width: 0;
           min-height: 0;
           width: 100%;
-          display: flex;
-          flex-direction: column;
+          height: 0;
+
+          display: block;
+
           overflow-x: hidden;
           overflow-y: auto;
+
           padding: 24px clamp(16px, 4vw, 48px);
-          overscroll-behavior: contain;
+
+          overscroll-behavior-y: contain;
           -webkit-overflow-scrolling: touch;
           scrollbar-gutter: stable;
+
+          scrollbar-width: thin;
+          scrollbar-color: rgba(150,165,225,.35) transparent;
         }
 
         .messages-list {
@@ -1169,20 +1252,27 @@ export default function Chats() {
           flex-direction: column;
           justify-content: flex-end;
           gap: 13px;
-          margin-top: auto;
+          margin: 0;
         }
 
         .message-row {
           display: flex;
           flex-direction: column;
           max-width: min(72%, 620px);
-          flex-shrink: 0;
+          flex: 0 0 auto;
           animation: messageAppear .2s ease both;
         }
 
         @keyframes messageAppear {
-          from { opacity: 0; transform: translateY(5px); }
-          to { opacity: 1; transform: translateY(0); }
+          from {
+            opacity: 0;
+            transform: translateY(5px);
+          }
+
+          to {
+            opacity: 1;
+            transform: translateY(0);
+          }
         }
 
         .my-message {
@@ -1241,7 +1331,7 @@ export default function Chats() {
         }
 
         .empty-messages {
-          flex: 1;
+          flex: 1 0 auto;
           display: flex;
           flex-direction: column;
           align-items: center;
@@ -1276,6 +1366,10 @@ export default function Chats() {
           color: var(--text-muted);
           font-size: 11px;
         }
+
+        /* =====================================
+           MESSAGE INPUT
+        ===================================== */
 
         .message-form {
           position: relative;
@@ -1382,8 +1476,12 @@ export default function Chats() {
           overflow-wrap: anywhere;
         }
 
+        /* =====================================
+           EMPTY CHAT
+        ===================================== */
+
         .empty-chat {
-          flex: 1;
+          flex: 1 1 0%;
           min-height: 0;
           display: flex;
           align-items: center;
@@ -1425,9 +1523,13 @@ export default function Chats() {
           line-height: 1.7;
         }
 
+        /* =====================================
+           SCROLLBARS
+        ===================================== */
+
         .conversation-items::-webkit-scrollbar,
         .messages-container::-webkit-scrollbar {
-          width: 5px;
+          width: 6px;
         }
 
         .conversation-items::-webkit-scrollbar-track,
@@ -1438,22 +1540,26 @@ export default function Chats() {
         .conversation-items::-webkit-scrollbar-thumb,
         .messages-container::-webkit-scrollbar-thumb {
           border-radius: 20px;
-          background: rgba(150,165,225,.2);
+          background: rgba(150,165,225,.35);
           border: 1px solid transparent;
           background-clip: padding-box;
         }
 
         .conversation-items::-webkit-scrollbar-thumb:hover,
         .messages-container::-webkit-scrollbar-thumb:hover {
-          background: rgba(150,165,225,.42);
+          background: rgba(150,165,225,.65);
           background-clip: padding-box;
         }
 
         .conversation-items,
         .messages-container {
           scrollbar-width: thin;
-          scrollbar-color: rgba(150,165,225,.25) transparent;
+          scrollbar-color: rgba(150,165,225,.35) transparent;
         }
+
+        /* =====================================
+           TABLET
+        ===================================== */
 
         @media (min-width: 701px) and (max-width: 1100px) {
           .conversation-list {
@@ -1472,6 +1578,10 @@ export default function Chats() {
           }
         }
 
+        /* =====================================
+           MOBILE
+        ===================================== */
+
         @media (max-width: 700px) {
           .chat-layout {
             width: 100%;
@@ -1487,6 +1597,7 @@ export default function Chats() {
             min-width: 0;
             max-width: none;
             height: 100%;
+            min-height: 0;
             border-right: 0;
           }
 
@@ -1529,7 +1640,7 @@ export default function Chats() {
 
           .chat-header {
             min-height: 65px;
-            flex-basis: 65px;
+            flex: 0 0 65px;
             gap: 10px;
             padding: 8px 13px;
           }
@@ -1555,8 +1666,9 @@ export default function Chats() {
           }
 
           .messages-container {
-            flex: 1 1 0;
+            flex: 1 1 0%;
             min-height: 0;
+            height: 0;
             padding: 14px 12px;
             scrollbar-gutter: auto;
           }
@@ -1627,6 +1739,10 @@ export default function Chats() {
             max-width: 90%;
           }
         }
+
+        /* =====================================
+           REDUCED MOTION
+        ===================================== */
 
         @media (prefers-reduced-motion: reduce) {
           .message-row {

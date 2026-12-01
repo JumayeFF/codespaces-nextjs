@@ -24,7 +24,7 @@ export default function App({ Component, pageProps }) {
       >
         <Header isHovered={isHovered} />
 
-        <div style={{ paddingTop: '80px' }}>
+        <div style={{ paddingTop: '60px' }}>
           <Component {...pageProps} />
         </div>
       </div>
