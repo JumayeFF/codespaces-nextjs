@@ -1,3 +1,4 @@
+
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { supabase } from '../lib/supabase'
 import { useRouter } from 'next/router'
@@ -14,6 +15,7 @@ export default function Chats() {
   const [error, setError] = useState('')
   const [profiles, setProfiles] = useState({})
   const [unreadByConversation, setUnreadByConversation] = useState({})
+  const [latestMessages, setLatestMessages] = useState({})
 
   const [keyboardOpen, setKeyboardOpen] = useState(false)
   const [viewportData, setViewportData] = useState({
@@ -202,6 +204,42 @@ export default function Chats() {
   }, [updateUnreadState])
 
   // =========================================
+  // LOAD LATEST MESSAGES
+  // =========================================
+
+  const refreshLatestMessages = useCallback(async (currentConversations) => {
+    const ids = (currentConversations || []).map(
+      (conversation) => conversation.id
+    )
+
+    if (ids.length === 0) {
+      setLatestMessages({})
+      return
+    }
+
+    const { data, error: latestError } = await supabase
+      .from('messages')
+      .select('id, conversation_id, content, created_at, sender_id')
+      .in('conversation_id', ids)
+      .order('created_at', { ascending: false })
+
+    if (latestError) {
+      console.error('Latest messages error:', latestError.message)
+      return
+    }
+
+    const latestMap = {}
+
+    ;(data || []).forEach((message) => {
+      if (!latestMap[message.conversation_id]) {
+        latestMap[message.conversation_id] = message
+      }
+    })
+
+    setLatestMessages(latestMap)
+  }, [])
+
+  // =========================================
   // REFRESH CONVERSATIONS
   // =========================================
 
@@ -222,8 +260,12 @@ export default function Chats() {
     }
 
     setConversations(data || [])
-    await refreshUnread(currentUser, data || [])
-  }, [refreshUnread])
+
+    await Promise.all([
+      refreshUnread(currentUser, data || []),
+      refreshLatestMessages(data || []),
+    ])
+  }, [refreshUnread, refreshLatestMessages])
 
   // =========================================
   // MARK CONVERSATION AS READ
@@ -382,6 +424,10 @@ export default function Chats() {
 
         setConversations(loadedConversations)
 
+        await refreshLatestMessages(loadedConversations)
+
+        if (!isActive) return
+
         const participantIds = loadedConversations.map(
           (conversation) =>
             conversation.participant_one === currentUser.id
@@ -448,7 +494,13 @@ export default function Chats() {
     return () => {
       isActive = false
     }
-  }, [router.isReady, targetUserId, router, refreshUnread])
+  }, [
+    router.isReady,
+    targetUserId,
+    router,
+    refreshUnread,
+    refreshLatestMessages,
+  ])
 
   // =========================================
   // SUPABASE REALTIME
@@ -481,6 +533,13 @@ export default function Chats() {
           const message = payload.new || payload.old
 
           if (!message?.id) return
+
+          if (payload.eventType === 'INSERT') {
+            setLatestMessages((previous) => ({
+              ...previous,
+              [message.conversation_id]: message,
+            }))
+          }
 
           if (
             payload.eventType === 'INSERT' &&
@@ -671,6 +730,11 @@ export default function Chats() {
 
           return [...previous, data]
         })
+
+        setLatestMessages((previous) => ({
+          ...previous,
+          [data.conversation_id]: data,
+        }))
       }
 
       setNewMessage('')
@@ -730,6 +794,32 @@ export default function Chats() {
     conversation.participant_one === user?.id
       ? conversation.participant_two
       : conversation.participant_one
+
+  const formatConversationTime = (timestamp) => {
+    if (!timestamp) return ''
+
+    const date = new Date(timestamp)
+    const now = new Date()
+
+    if (date.toDateString() === now.toDateString()) {
+      return date.toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+    }
+
+    const yesterday = new Date()
+    yesterday.setDate(yesterday.getDate() - 1)
+
+    if (date.toDateString() === yesterday.toDateString()) {
+      return 'Вчера'
+    }
+
+    return date.toLocaleDateString([], {
+      day: '2-digit',
+      month: '2-digit',
+    })
+  }
 
   const activeOtherId = activeConversation
     ? getOtherUserId(activeConversation)
@@ -821,6 +911,7 @@ export default function Chats() {
               const profile = profiles[otherId]
               const isActive = activeConversation?.id === conversation.id
               const unreadCount = unreadByConversation[conversation.id] || 0
+              const latestMessage = latestMessages[conversation.id]
 
               return (
                 <button
@@ -830,29 +921,33 @@ export default function Chats() {
                   onClick={() => openConversation(conversation)}
                 >
                   <div className="user-avatar">
-                    {profile?.display_name?.charAt(0).toUpperCase() || '?'}
+                    {(profile?.display_name || profile?.username || '?')
+                      .charAt(0)
+                      .toUpperCase()}
                     <span className="avatar-glow" />
                   </div>
 
                   <div className="conversation-info">
                     <p className="conversation-name">
-                      {profile?.display_name || 'Пользователь'}
+                      {profile?.display_name || profile?.username || 'Пользователь'}
                     </p>
 
                     <p className="conversation-username">
-                      {profile?.username
-                        ? `@${profile.username}`
-                        : 'Участник NEOVOID'}
+                      {latestMessage?.content || 'Начните общение'}
                     </p>
                   </div>
 
-                  {unreadCount > 0 && (
-                    <span className="conversation-unread">
-                      {unreadCount > 99 ? '99+' : unreadCount}
+                  <div className="conversation-meta">
+                    <span className="conversation-time">
+                      {formatConversationTime(latestMessage?.created_at)}
                     </span>
-                  )}
 
-                  <span className="conversation-arrow">›</span>
+                    {unreadCount > 0 && (
+                      <span className="conversation-unread">
+                        {unreadCount > 99 ? '99+' : unreadCount}
+                      </span>
+                    )}
+                  </div>
                 </button>
               )
             })
@@ -874,26 +969,28 @@ export default function Chats() {
                 <span>‹</span>
               </button>
 
-              <div className="user-avatar header-avatar">
-                {activeProfile?.display_name?.charAt(0).toUpperCase() || '?'}
-              </div>
+              <Link
+                href={
+                  activeProfile?.username
+                    ? `/user/${encodeURIComponent(activeProfile.username)}`
+                    : '/chats'
+                }
+                className="header-profile-link"
+              >
+                <div className="user-avatar header-avatar">
+                  {activeProfile?.display_name?.charAt(0).toUpperCase() ||
+                    activeProfile?.username?.charAt(0).toUpperCase() ||
+                    '?'}
+                </div>
 
-              <div className="header-user-info">
-                <h3>{activeProfile?.display_name || 'Пользователь'}</h3>
-
-                {activeProfile?.username ? (
-                  <Link href={`/user/${encodeURIComponent(activeProfile.username)}`}>
-                    @{activeProfile.username}
-                  </Link>
-                ) : (
-                  <span className="profile-caption">NEOVOID member</span>
-                )}
-              </div>
-
-              <div className="header-status">
-                <span className="status-dot" />
-                <span>Диалог</span>
-              </div>
+                <div className="header-user-info">
+                  <span>
+                    {activeProfile?.display_name ||
+                      activeProfile?.username ||
+                      'Пользователь'}
+                  </span>
+                </div>
+              </Link>
             </header>
 
             <div
@@ -1146,6 +1243,7 @@ export default function Chats() {
         .conversation-info {
           flex: 1;
           min-width: 0;
+          overflow: hidden;
         }
 
         .conversation-name,
@@ -1168,6 +1266,25 @@ export default function Chats() {
           font-size: 11px;
         }
 
+        .conversation-meta {
+          display: flex;
+          flex-direction: column;
+          align-items: flex-end;
+          justify-content: space-between;
+          align-self: stretch;
+          flex-shrink: 0;
+          min-width: 35px;
+          padding: 2px 0;
+          gap: 7px;
+        }
+
+        .conversation-time {
+          color: var(--text-muted);
+          font-size: 10px;
+          white-space: nowrap;
+          opacity: .8;
+        }
+
         .conversation-unread {
           display: flex;
           align-items: center;
@@ -1181,17 +1298,6 @@ export default function Chats() {
           box-shadow: 0 3px 12px rgba(130,153,237,.25);
           font-size: 10px;
           font-weight: 800;
-        }
-
-        .conversation-arrow {
-          color: rgba(170,180,220,.35);
-          font-size: 23px;
-          transition: transform .2s ease;
-        }
-
-        .conversation-item:hover .conversation-arrow {
-          transform: translateX(3px);
-          color: var(--chat-blue);
         }
 
         .empty-list {
@@ -1299,58 +1405,49 @@ export default function Chats() {
           background: linear-gradient(90deg, transparent, rgba(255,255,255,.13), transparent);
         }
 
-        .header-avatar {
-          width: 43px;
-          height: 43px;
-          min-width: 43px;
-          border-radius: 14px;
-        }
+       .header-profile-link {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 12px;
+  flex: 1;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+}
 
-        .header-user-info {
-          flex: 1;
-          min-width: 0;
-        }
+.header-avatar {
+  display: flex;
+  flex: 0 0 43px;
+  width: 43px;
+  height: 43px;
+  min-width: 43px;
+  border-radius: 14px;
+}
 
-        .header-user-info h3 {
-          margin: 0 0 4px;
-          overflow: hidden;
-          color: var(--text-main);
-          font-size: 14px;
-          font-weight: 700;
-          text-overflow: ellipsis;
-          white-space: nowrap;
-        }
+.header-user-info {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  overflow: hidden;
+}
 
-        .header-user-info a,
-        .profile-caption {
-          color: var(--chat-blue);
-          font-size: 11px;
-          text-decoration: none;
-        }
+.header-user-info span {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  color: var(--text-main);
+  font-size: 14px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
-        .header-user-info a:hover {
-          color: #b4c3ff;
-        }
-
-        .header-status {
-          display: flex;
-          align-items: center;
-          gap: 7px;
-          padding: 8px 11px;
-          border: 1px solid rgba(130,153,237,.12);
-          border-radius: 20px;
-          color: var(--text-muted);
-          background: rgba(255,255,255,.025);
-          font-size: 10px;
-        }
-
-        .status-dot {
-          width: 6px;
-          height: 6px;
-          border-radius: 50%;
-          background: #8d9ee8;
-          box-shadow: 0 0 9px rgba(141,158,232,.6);
-        }
+.header-profile-link:hover .header-user-info span {
+  color: #b4c3ff;
+}
 
         .back-button {
           display: none;
@@ -1799,13 +1896,8 @@ export default function Chats() {
             border-radius: 13px;
           }
 
-          .header-user-info h3 {
+          .header-user-info span {
             font-size: 13px;
-          }
-
-          .header-status {
-            padding: 7px 9px;
-            font-size: 9px;
           }
 
           .messages-container {
@@ -1896,10 +1988,6 @@ export default function Chats() {
         }
 
         @media (max-width: 380px) {
-          .header-status {
-            display: none;
-          }
-
           .message-form {
             gap: 6px;
             padding-right: 8px;
@@ -1925,7 +2013,6 @@ export default function Chats() {
           }
 
           .conversation-item,
-          .conversation-arrow,
           .send-button {
             transition: none;
           }

@@ -1663,3 +1663,16 @@ select:focus-visible {
     display: none !important;
   }
 }
+.chat-header .header-profile-link {
+  flex-direction: row !important;
+  align-items: center !important;
+}
+
+.chat-header .header-profile-link .header-avatar {
+  flex-shrink: 0 !important;
+}
+
+.chat-header .header-profile-link .header-user-info {
+  flex: 1 !important;
+  min-width: 0 !important;
+}
