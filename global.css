@@ -1647,3 +1647,19 @@ select:focus-visible {
 .chat-messages-scroll::-webkit-scrollbar-thumb:hover {
   background: rgba(155, 130, 255, 0.75);
 }
+
+/* =========================================
+   CHAT — MOBILE KEYBOARD
+========================================= */
+
+@media (max-width: 700px) {
+  body.chat-keyboard-open {
+    padding-bottom: 0 !important;
+    overflow: hidden !important;
+    overscroll-behavior: none;
+  }
+
+  body.chat-keyboard-open .mobile-bottom-nav {
+    display: none !important;
+  }
+}

@@ -1,4 +1,3 @@
-
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { supabase } from '../lib/supabase'
 import { useRouter } from 'next/router'
@@ -16,11 +15,16 @@ export default function Chats() {
   const [profiles, setProfiles] = useState({})
   const [unreadByConversation, setUnreadByConversation] = useState({})
 
+  const [keyboardOpen, setKeyboardOpen] = useState(false)
+  const [viewportData, setViewportData] = useState({
+    height: 0,
+    offsetTop: 0,
+  })
+
   const router = useRouter()
   const messagesContainerRef = useRef(null)
+  const messageInputRef = useRef(null)
 
-  // Refs нужны, чтобы Realtime всегда видел актуальные данные,
-  // но сам канал не пересоздавался при каждом изменении состояния.
   const activeConversationRef = useRef(null)
   const conversationsRef = useRef([])
 
@@ -94,6 +98,77 @@ export default function Chats() {
       })
     })
   }, [])
+
+  // =========================================
+  // AUTO RESIZE MESSAGE INPUT
+  // =========================================
+
+  useEffect(() => {
+    const textarea = messageInputRef.current
+    if (!textarea) return
+
+    textarea.style.height = 'auto'
+
+    const maxHeight = window.matchMedia('(max-width: 700px)').matches
+      ? 110
+      : 140
+
+    const nextHeight = Math.min(textarea.scrollHeight, maxHeight)
+
+    textarea.style.height = `${nextHeight}px`
+    textarea.style.overflowY =
+      textarea.scrollHeight > maxHeight ? 'auto' : 'hidden'
+  }, [newMessage])
+
+  // =========================================
+  // MOBILE KEYBOARD / VISUAL VIEWPORT
+  // =========================================
+
+  useEffect(() => {
+    if (!activeConversation || typeof window === 'undefined') {
+      setKeyboardOpen(false)
+      document.body.classList.remove('chat-keyboard-open')
+      return
+    }
+
+    const viewport = window.visualViewport
+    if (!viewport) return
+
+    const updateViewport = () => {
+      const isMobile = window.matchMedia('(max-width: 700px)').matches
+      const height = viewport.height
+      const offsetTop = viewport.offsetTop || 0
+
+      const keyboardVisible =
+        isMobile &&
+        (
+          window.innerHeight - height > 120 ||
+          height < window.innerHeight * 0.75
+        )
+
+      setViewportData({ height, offsetTop })
+      setKeyboardOpen(keyboardVisible)
+
+      document.body.classList.toggle(
+        'chat-keyboard-open',
+        keyboardVisible
+      )
+    }
+
+    updateViewport()
+
+    viewport.addEventListener('resize', updateViewport)
+    viewport.addEventListener('scroll', updateViewport)
+    window.addEventListener('resize', updateViewport)
+
+    return () => {
+      viewport.removeEventListener('resize', updateViewport)
+      viewport.removeEventListener('scroll', updateViewport)
+      window.removeEventListener('resize', updateViewport)
+
+      document.body.classList.remove('chat-keyboard-open')
+    }
+  }, [activeConversation])
 
   // =========================================
   // REFRESH UNREAD MESSAGES
@@ -263,7 +338,6 @@ export default function Chats() {
 
         let loadedConversations = conversationsData || []
 
-        // Если пользователь пришёл со страницы профиля
         if (requestedUserId) {
           let conversation = loadedConversations.find(
             (item) =>
@@ -390,7 +464,6 @@ export default function Chats() {
     const channel = supabase
       .channel(`user_chats_${currentUser.id}`)
 
-      // Новые сообщения и изменение статуса прочтения
       .on(
         'postgres_changes',
         {
@@ -409,7 +482,6 @@ export default function Chats() {
 
           if (!message?.id) return
 
-          // Новое сообщение в открытом диалоге
           if (
             payload.eventType === 'INSERT' &&
             activeConversationRef.current?.id === message.conversation_id
@@ -422,7 +494,6 @@ export default function Chats() {
               return [...previous, message]
             })
 
-            // Если сообщение пришло от другого пользователя
             if (message.sender_id !== currentUser.id) {
               await markConversationRead(
                 message.conversation_id,
@@ -433,7 +504,6 @@ export default function Chats() {
             scrollToBottom('smooth')
           }
 
-          // Пересчитываем непрочитанные сообщения
           await refreshUnread(
             currentUser,
             conversationsRef.current
@@ -441,7 +511,6 @@ export default function Chats() {
         }
       )
 
-      // Обновление списка диалогов
       .on(
         'postgres_changes',
         {
@@ -553,6 +622,9 @@ export default function Chats() {
     setMessages([])
     setNewMessage('')
     setError('')
+    setKeyboardOpen(false)
+
+    document.body.classList.remove('chat-keyboard-open')
 
     if (router.query.user) {
       router.replace('/chats', undefined, { shallow: true })
@@ -637,6 +709,20 @@ export default function Chats() {
   }
 
   // =========================================
+  // MESSAGE INPUT KEYBOARD
+  // =========================================
+
+  const handleMessageKeyDown = (event) => {
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault()
+
+      if (!sending && newMessage.trim()) {
+        event.currentTarget.form?.requestSubmit()
+      }
+    }
+  }
+
+  // =========================================
   // HELPERS
   // =========================================
 
@@ -699,7 +785,15 @@ export default function Chats() {
     <div
       className={`chat-layout ${
         activeConversation ? 'chat-is-open' : 'chat-list-open'
-      }`}
+      } ${keyboardOpen ? 'keyboard-open' : ''}`}
+      style={
+        keyboardOpen
+          ? {
+              '--chat-visual-height': `${viewportData.height}px`,
+              '--chat-visual-offset-top': `${viewportData.offsetTop}px`,
+            }
+          : undefined
+      }
     >
       {/* CONVERSATION LIST */}
       <aside className="conversation-list">
@@ -844,13 +938,16 @@ export default function Chats() {
             {error && <div className="chat-error">{error}</div>}
 
             <form className="message-form" onSubmit={handleSendMessage}>
-              <input
-                type="text"
+              <textarea
+                ref={messageInputRef}
+                rows={1}
                 value={newMessage}
                 onChange={(event) => setNewMessage(event.target.value)}
+                onKeyDown={handleMessageKeyDown}
                 placeholder="Напишите сообщение..."
-                className="pandora-input"
+                className="message-input"
                 autoComplete="off"
+                enterKeyHint="send"
               />
 
               <button
@@ -1423,7 +1520,7 @@ export default function Chats() {
           width: 100%;
           min-width: 0;
           display: flex;
-          align-items: center;
+          align-items: flex-end;
           gap: 11px;
           padding: 14px 24px;
           padding-bottom: max(14px, env(safe-area-inset-bottom));
@@ -1444,30 +1541,39 @@ export default function Chats() {
           background: linear-gradient(90deg, transparent, rgba(255,255,255,.1), transparent);
         }
 
-        .message-form input {
+        .message-input {
           flex: 1 1 auto;
           width: 0;
           min-width: 0;
+          min-height: 46px;
+          max-height: 140px;
           height: 46px;
           margin: 0;
-          padding: 0 17px;
+          padding: 12px 17px;
           border: 1px solid rgba(160,175,235,.14);
           border-radius: 15px;
           outline: none;
+          resize: none;
+          overflow-x: hidden;
+          overflow-y: hidden;
           color: var(--text-main);
           background: rgba(255,255,255,.045);
           font-family: inherit;
           font-size: 13px;
+          line-height: 1.5;
+          white-space: pre-wrap;
+          overflow-wrap: anywhere;
+          word-break: break-word;
           box-shadow: inset 0 1px 3px rgba(0,0,0,.12);
           transition: border-color .2s ease, background .2s ease, box-shadow .2s ease;
         }
 
-        .message-form input::placeholder {
+        .message-input::placeholder {
           color: var(--text-muted);
           opacity: .8;
         }
 
-        .message-form input:focus {
+        .message-input:focus {
           border-color: rgba(130,153,237,.48);
           background: rgba(255,255,255,.065);
           box-shadow: 0 0 0 3px rgba(130,153,237,.08), inset 0 1px 3px rgba(0,0,0,.1);
@@ -1731,9 +1837,11 @@ export default function Chats() {
             padding-bottom: max(9px, env(safe-area-inset-bottom, 0px));
           }
 
-          .message-form input {
+          .message-input {
+            min-height: 43px;
+            max-height: 110px;
             height: 43px;
-            padding: 0 12px;
+            padding: 10px 12px;
             border-radius: 13px;
             font-size: 13px;
           }
@@ -1752,6 +1860,38 @@ export default function Chats() {
 
           .empty-chat h3 {
             font-size: 16px;
+          }
+
+          /* CHAT WHEN MOBILE KEYBOARD IS OPEN */
+
+          .chat-layout.keyboard-open {
+            position: fixed;
+            top: calc(var(--chat-visual-offset-top, 0px) + 60px);
+            left: 0;
+            right: 0;
+            width: 100%;
+            height: calc(var(--chat-visual-height, 100dvh) - 60px);
+            min-height: 0;
+            max-height: none;
+            z-index: 20;
+            overflow: hidden;
+          }
+
+          .chat-layout.keyboard-open .chat-window {
+            height: 100%;
+            min-height: 0;
+            overflow: hidden;
+          }
+
+          .chat-layout.keyboard-open .messages-container {
+            flex: 1 1 0%;
+            min-height: 0;
+            height: 0;
+            overflow-y: auto;
+          }
+
+          .chat-layout.keyboard-open .message-form {
+            flex-shrink: 0;
           }
         }
 
