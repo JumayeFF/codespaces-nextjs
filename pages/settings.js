@@ -14,117 +14,309 @@ export default function Settings() {
   const router = useRouter()
 
   useEffect(() => {
-    const fetchProfile = async () => {
-      const { data: { user } } = await supabase.auth.getUser()
-      if (!user) { router.push('/login'); return }
-      setUser(user)
+    let isActive = true
 
-      const { data } = await supabase.from('profiles').select('*').eq('id', user.id).single()
-      if (data) {
-        setProfile(data)
-        setDisplayName(data.display_name || '')
-        setUsername(data.username || '')
+    const fetchProfile = async () => {
+      try {
+        const { data: userData, error: userError } = await supabase.auth.getUser()
+
+        if (!isActive) return
+
+        if (userError || !userData?.user) {
+          router.replace('/login')
+          return
+        }
+
+        const currentUser = userData.user
+        setUser(currentUser)
+
+        const { data: profileData, error: profileError } = await supabase
+          .from('profiles')
+          .select('*')
+          .eq('id', currentUser.id)
+          .maybeSingle()
+
+        if (!isActive) return
+
+        if (profileError) {
+          setMessage({
+            text: 'Не удалось загрузить профиль: ' + profileError.message,
+            type: 'error',
+          })
+        }
+
+        if (profileData) {
+          setProfile(profileData)
+          setDisplayName(profileData.display_name || '')
+          setUsername(profileData.username || '')
+        }
+      } catch (error) {
+        if (isActive) {
+          setMessage({
+            text: 'Неожиданная ошибка: ' + (error?.message || 'Попробуйте позже'),
+            type: 'error',
+          })
+        }
+      } finally {
+        if (isActive) setLoading(false)
       }
-      setLoading(false)
     }
+
     fetchProfile()
+
+    return () => {
+      isActive = false
+    }
   }, [router])
 
-  const handleSave = async (e) => {
-    e.preventDefault()
+  const handleSave = async (event) => {
+    event.preventDefault()
+
+    if (!user) {
+      setMessage({ text: 'Пользователь не найден. Войдите снова.', type: 'error' })
+      return
+    }
+
+    const cleanDisplayName = displayName.trim()
+    const cleanUsername = username.trim().toLowerCase()
+
+    if (!/^[a-zA-Z0-9_]{3,20}$/.test(cleanUsername)) {
+      setMessage({
+        text: 'Юзернейм должен быть от 3 до 20 символов: только латиница, цифры и _',
+        type: 'error',
+      })
+      return
+    }
+
+    if (cleanDisplayName.length < 1 || cleanDisplayName.length > 60) {
+      setMessage({
+        text: 'Имя должно содержать от 1 до 60 символов',
+        type: 'error',
+      })
+      return
+    }
+
     setSaving(true)
     setMessage({ text: '', type: '' })
 
-    if (!/^[a-zA-Z0-9_]{3,20}$/.test(username)) {
-      setMessage({ text: 'Юзернейм должен быть от 3 до 20 символов (только латиница, цифры и _)', type: 'error' })
-      setSaving(false)
-      return
-    }
+    try {
+      const { error } = await supabase
+        .from('profiles')
+        .update({
+          display_name: cleanDisplayName,
+          username: cleanUsername,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', user.id)
 
-    if (displayName.trim().length < 1) {
-      setMessage({ text: 'Имя не может быть пустым', type: 'error' })
-      setSaving(false)
-      return
-    }
+      if (error) {
+        if (error.code === '23505') {
+          setMessage({
+            text: 'Этот юзернейм уже занят. Попробуйте другой.',
+            type: 'error',
+          })
+        } else {
+          setMessage({
+            text: 'Ошибка сохранения: ' + error.message,
+            type: 'error',
+          })
+        }
 
-    const { error } = await supabase
-      .from('profiles')
-      .update({ display_name: displayName.trim(), username: username.toLowerCase() })
-      .eq('id', user.id)
-
-    if (error) {
-      if (error.code === '23505') {
-        setMessage({ text: 'Этот юзернейм уже занят. Попробуйте другой.', type: 'error' })
-      } else {
-        setMessage({ text: 'Ошибка сохранения: ' + error.message, type: 'error' })
+        return
       }
-    } else {
-      setMessage({ text: 'Профиль успешно обновлен!', type: 'success' })
+
+      setProfile((previousProfile) => ({
+        ...previousProfile,
+        display_name: cleanDisplayName,
+        username: cleanUsername,
+      }))
+
+      setMessage({
+        text: 'Профиль успешно обновлён!',
+        type: 'success',
+      })
+    } catch (error) {
+      setMessage({
+        text: 'Неожиданная ошибка: ' + (error?.message || 'Попробуйте позже'),
+        type: 'error',
+      })
+    } finally {
+      setSaving(false)
     }
-    setSaving(false)
   }
 
-  if (loading) return <div style={{ color: 'var(--neon-blue)', textAlign: 'center', marginTop: '20vh' }}>Загрузка...</div>
+  const handleSignOut = async () => {
+    await supabase.auth.signOut()
+    router.replace('/login')
+  }
+
+  if (loading) {
+    return (
+      <div
+        style={{
+          color: 'var(--neon-blue)',
+          textAlign: 'center',
+          marginTop: '20vh',
+        }}
+      >
+        Загрузка...
+      </div>
+    )
+  }
 
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', paddingTop: '50px', paddingBottom: '50px' }}>
-      
+    <div
+      style={{
+        minHeight: '100vh',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        paddingTop: '50px',
+        paddingBottom: '50px',
+      }}
+    >
       <div style={{ position: 'absolute', top: '20px', left: '20px' }}>
-        <Link href="/profile" style={{ color: 'var(--neon-blue)', textDecoration: 'none' }}>← Назад в профиль</Link>
+        <Link
+          href="/profile"
+          style={{
+            color: 'var(--neon-blue)',
+            textDecoration: 'none',
+          }}
+        >
+          ← Назад в профиль
+        </Link>
       </div>
 
-      <div className="pandora-card" style={{ maxWidth: '500px', width: '100%' }}>
+      <div
+        className="pandora-card"
+        style={{
+          maxWidth: '500px',
+          width: '100%',
+        }}
+      >
         <h1 className="pandora-title">Настройки профиля</h1>
-        
+
         {message.text && (
-          <div style={{ 
-            background: message.type === 'error' ? 'rgba(255, 77, 77, 0.1)' : 'rgba(0, 240, 255, 0.1)', 
-            color: message.type === 'error' ? '#ff4d4d' : 'var(--neon-blue)', 
-            padding: '10px', 
-            borderRadius: '8px', 
-            marginBottom: '20px',
-            border: message.type === 'error' ? '1px solid #ff4d4d' : '1px solid var(--neon-blue)'
-          }}>
+          <div
+            style={{
+              background:
+                message.type === 'error'
+                  ? 'rgba(255, 77, 77, 0.1)'
+                  : 'rgba(0, 240, 255, 0.1)',
+              color:
+                message.type === 'error'
+                  ? '#ff4d4d'
+                  : 'var(--neon-blue)',
+              padding: '10px',
+              borderRadius: '8px',
+              marginBottom: '20px',
+              border:
+                message.type === 'error'
+                  ? '1px solid #ff4d4d'
+                  : '1px solid var(--neon-blue)',
+            }}
+          >
             {message.text}
           </div>
         )}
 
-        <form onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-          
+        <form
+          onSubmit={handleSave}
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '20px',
+          }}
+        >
           <div>
-            <label style={{ display: 'block', marginBottom: '8px', color: 'var(--text-muted)', fontSize: '14px' }}>Отображаемое имя</label>
-            <input type="text" value={displayName} onChange={(e) => setDisplayName(e.target.value)} className="pandora-input" required maxLength={60} />
+            <label
+              style={{
+                display: 'block',
+                marginBottom: '8px',
+                color: 'var(--text-muted)',
+                fontSize: '14px',
+              }}
+            >
+              Отображаемое имя
+            </label>
+
+            <input
+              type="text"
+              value={displayName}
+              onChange={(event) => setDisplayName(event.target.value)}
+              className="pandora-input"
+              required
+              maxLength={60}
+            />
           </div>
 
           <div>
-            <label style={{ display: 'block', marginBottom: '8px', color: 'var(--text-muted)', fontSize: '14px' }}>Юзернейм (@)</label>
-            <input type="text" value={username} onChange={(e) => setUsername(e.target.value)} className="pandora-input" required maxLength={20} />
-            <p style={{ margin: '5px 0 0 0', fontSize: '12px', color: 'var(--text-muted)' }}>Ваша ссылка: .../user/{username || 'username'}</p>
+            <label
+              style={{
+                display: 'block',
+                marginBottom: '8px',
+                color: 'var(--text-muted)',
+                fontSize: '14px',
+              }}
+            >
+              Юзернейм (@)
+            </label>
+
+            <input
+              type="text"
+              value={username}
+              onChange={(event) => setUsername(event.target.value)}
+              className="pandora-input"
+              required
+              maxLength={20}
+            />
+
+            <p
+              style={{
+                margin: '5px 0 0 0',
+                fontSize: '12px',
+                color: 'var(--text-muted)',
+              }}
+            >
+              Ваша ссылка: .../user/{username || 'username'}
+            </p>
           </div>
 
-          <button type="submit" disabled={saving} className="pandora-button" style={{ marginTop: '10px' }}>
+          <button
+            type="submit"
+            disabled={saving}
+            className="pandora-button"
+            style={{
+              marginTop: '10px',
+            }}
+          >
             {saving ? 'Сохранение...' : 'Сохранить изменения'}
           </button>
         </form>
 
-        {/* Кнопка выхода перенесена сюда */}
-        <div style={{ marginTop: '30px', paddingTop: '20px', borderTop: '1px solid var(--border-glow)', textAlign: 'center' }}>
-          <button 
-            onClick={async () => { await supabase.auth.signOut(); router.push('/login') }} 
-            className="pandora-button" 
-            style={{ 
-              width: '100%', 
-              padding: '12px', 
-              background: 'rgba(255, 77, 77, 0.1)', 
-              color: '#ff4d4d', 
-              border: '1px solid #ff4d4d', 
-              boxShadow: 'none' 
+        <div
+          style={{
+            marginTop: '30px',
+            paddingTop: '20px',
+            borderTop: '1px solid var(--border-glow)',
+            textAlign: 'center',
+          }}
+        >
+          <button
+            onClick={handleSignOut}
+            className="pandora-button"
+            style={{
+              width: '100%',
+              padding: '12px',
+              background: 'rgba(255, 77, 77, 0.1)',
+              color: '#ff4d4d',
+              border: '1px solid #ff4d4d',
+              boxShadow: 'none',
             }}
           >
             Выйти из аккаунта
           </button>
         </div>
-
       </div>
     </div>
   )

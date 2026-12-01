@@ -1,31 +1,60 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useRouter } from 'next/router'
 
 export default function Home() {
   const router = useRouter()
+  const [error, setError] = useState(null)
 
   useEffect(() => {
-    const checkUser = async () => {
-      // Проверяем, залогинен ли пользователь
-      const { data: { session } } = await supabase.auth.getSession()
+    let isActive = true
 
-      if (session) {
-        // Если да — отправляем в профиль
-        router.push('/profile')
-      } else {
-        // Если нет — на страницу входа
-        router.push('/login')
+    const checkUser = async () => {
+      try {
+        const { data, error } = await supabase.auth.getSession()
+
+        if (!isActive) return
+
+        if (error) {
+          setError(error.message)
+          return
+        }
+
+        if (data.session) {
+          router.replace('/profile')
+        } else {
+          router.replace('/login')
+        }
+      } catch (err) {
+        if (isActive) setError(err.message ?? 'Не удалось проверить сессию')
       }
     }
+
     checkUser()
+
+    return () => {
+      isActive = false
+    }
   }, [router])
 
-  // Пока идет проверка, показываем неоновый экран загрузки
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg-deep)' }}>
-      <h1 style={{ color: 'var(--neon-blue)', fontSize: '24px', fontFamily: 'Montserrat, sans-serif' }}>
-        Загрузка Пандоры...
+    <div
+      style={{
+        minHeight: '100vh',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        background: 'var(--bg-deep)',
+      }}
+    >
+      <h1
+        style={{
+          color: 'var(--neon-blue)',
+          fontSize: '24px',
+          fontFamily: 'Montserrat, sans-serif',
+        }}
+      >
+        {error ? `Ошибка: ${error}` : 'Загрузка Пандоры...'}
       </h1>
     </div>
   )
