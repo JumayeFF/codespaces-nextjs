@@ -19,7 +19,7 @@ export default function Settings() {
       if (!user) { router.push('/login'); return }
       setUser(user)
 
-      const { data, error } = await supabase.from('profiles').select('*').eq('id', user.id).single()
+      const { data } = await supabase.from('profiles').select('*').eq('id', user.id).single()
       if (data) {
         setProfile(data)
         setDisplayName(data.display_name || '')
@@ -35,7 +35,6 @@ export default function Settings() {
     setSaving(true)
     setMessage({ text: '', type: '' })
 
-    // Простая валидация username (только латиница, цифры, нижнее подчеркивание)
     if (!/^[a-zA-Z0-9_]{3,20}$/.test(username)) {
       setMessage({ text: 'Юзернейм должен быть от 3 до 20 символов (только латиница, цифры и _)', type: 'error' })
       setSaving(false)
@@ -48,17 +47,12 @@ export default function Settings() {
       return
     }
 
-    // Обновляем профиль в базе данных
     const { error } = await supabase
       .from('profiles')
-      .update({ 
-        display_name: displayName.trim(),
-        username: username.toLowerCase()
-      })
+      .update({ display_name: displayName.trim(), username: username.toLowerCase() })
       .eq('id', user.id)
 
     if (error) {
-      // Если ошибка UNIQUE (юзернейм занят) — показываем красивое сообщение
       if (error.code === '23505') {
         setMessage({ text: 'Этот юзернейм уже занят. Попробуйте другой.', type: 'error' })
       } else {
@@ -98,28 +92,13 @@ export default function Settings() {
         <form onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
           
           <div>
-            <label style={{ display: 'block', marginBottom: '8px', color: 'var(--text-muted)', fontSize: '14px' }}>Отображаемое имя (как в ленте)</label>
-            <input 
-              type="text" 
-              value={displayName} 
-              onChange={(e) => setDisplayName(e.target.value)} 
-              className="pandora-input" 
-              required 
-              maxLength={60}
-            />
-            <p style={{ margin: '5px 0 0 0', fontSize: '12px', color: 'var(--text-muted)' }}>Например: «Султан Сулейман 👑»</p>
+            <label style={{ display: 'block', marginBottom: '8px', color: 'var(--text-muted)', fontSize: '14px' }}>Отображаемое имя</label>
+            <input type="text" value={displayName} onChange={(e) => setDisplayName(e.target.value)} className="pandora-input" required maxLength={60} />
           </div>
 
           <div>
             <label style={{ display: 'block', marginBottom: '8px', color: 'var(--text-muted)', fontSize: '14px' }}>Юзернейм (@)</label>
-            <input 
-              type="text" 
-              value={username} 
-              onChange={(e) => setUsername(e.target.value)} 
-              className="pandora-input" 
-              required 
-              maxLength={20}
-            />
+            <input type="text" value={username} onChange={(e) => setUsername(e.target.value)} className="pandora-input" required maxLength={20} />
             <p style={{ margin: '5px 0 0 0', fontSize: '12px', color: 'var(--text-muted)' }}>Ваша ссылка: .../user/{username || 'username'}</p>
           </div>
 
@@ -128,8 +107,20 @@ export default function Settings() {
           </button>
         </form>
 
-        <div style={{ marginTop: '30px', textAlign: 'center' }}>
-          <button onClick={async () => { await supabase.auth.signOut(); router.push('/login') }} style={{ background: 'none', border: 'none', color: '#ff4d4d', cursor: 'pointer', textDecoration: 'underline' }}>
+        {/* Кнопка выхода перенесена сюда */}
+        <div style={{ marginTop: '30px', paddingTop: '20px', borderTop: '1px solid var(--border-glow)', textAlign: 'center' }}>
+          <button 
+            onClick={async () => { await supabase.auth.signOut(); router.push('/login') }} 
+            className="pandora-button" 
+            style={{ 
+              width: '100%', 
+              padding: '12px', 
+              background: 'rgba(255, 77, 77, 0.1)', 
+              color: '#ff4d4d', 
+              border: '1px solid #ff4d4d', 
+              boxShadow: 'none' 
+            }}
+          >
             Выйти из аккаунта
           </button>
         </div>

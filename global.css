@@ -117,3 +117,26 @@ body {
   margin-bottom: 20px;
   font-size: 14px;
 }
+/* Стили для боковой панели */
+.sidebar-link {
+  display: flex;
+  align-items: center;
+  padding: 12px 15px;
+  border-radius: 8px;
+  color: var(--text-muted);
+  text-decoration: none;
+  font-weight: 600;
+  transition: all 0.2s;
+  overflow: hidden;
+}
+
+.sidebar-link:hover {
+  background: rgba(0, 240, 255, 0.1);
+  color: var(--neon-blue);
+}
+
+.sidebar-link.active {
+  background: rgba(138, 43, 226, 0.2);
+  color: var(--neon-blue);
+  border-left: 3px solid var(--neon-blue);
+}
