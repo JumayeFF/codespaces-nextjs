@@ -1676,3 +1676,40 @@ select:focus-visible {
   flex: 1 !important;
   min-width: 0 !important;
 }
+/* NEOVOID — CHAT HEADER LINKS FIX */
+
+.chat-header a.header-avatar-link,
+.chat-header a.header-user-info {
+  color: inherit !important;
+  text-decoration: none !important;
+  text-decoration-line: none !important;
+  border: none !important;
+  border-bottom: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+  background-image: none !important;
+}
+
+.chat-header a.header-avatar-link *,
+.chat-header a.header-user-info * {
+  text-decoration: none !important;
+  text-decoration-line: none !important;
+  border-bottom: none !important;
+}
+
+.chat-header a.header-avatar-link::before,
+.chat-header a.header-avatar-link::after,
+.chat-header a.header-user-info::before,
+.chat-header a.header-user-info::after {
+  content: none !important;
+  display: none !important;
+}
+
+.chat-header .header-avatar {
+  background: linear-gradient(
+    135deg,
+    #8299ed,
+    #9a83cf 55%,
+    #6e75b9
+  ) !important;
+}

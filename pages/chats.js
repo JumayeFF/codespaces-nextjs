@@ -902,7 +902,6 @@ export default function Chats() {
     const now = new Date(currentTime)
     const difference = now.getTime() - date.getTime()
 
-    // Активность за последние 2 минуты
     if (difference >= 0 && difference < 2 * 60 * 1000) {
       return 'В сети'
     }
@@ -1078,21 +1077,31 @@ export default function Chats() {
                 <span>‹</span>
               </button>
 
-              <Link
-                href={
-                  activeProfile?.username
-                    ? `/user/${encodeURIComponent(activeProfile.username)}`
-                    : '/chats'
-                }
-                className="header-profile-link"
-              >
-                <div className="user-avatar header-avatar">
-                  {activeProfile?.display_name?.charAt(0).toUpperCase() ||
-                    activeProfile?.username?.charAt(0).toUpperCase() ||
-                    '?'}
-                </div>
+              {/* AVATAR + USER INFO */}
+              <div className="header-profile-link">
+                <Link
+                  href={
+                    activeProfile?.username
+                      ? `/user/${encodeURIComponent(activeProfile.username)}`
+                      : '/chats'
+                  }
+                  className="header-avatar-link"
+                >
+                  <div className="user-avatar header-avatar">
+                    {activeProfile?.display_name?.charAt(0).toUpperCase() ||
+                      activeProfile?.username?.charAt(0).toUpperCase() ||
+                      '?'}
+                  </div>
+                </Link>
 
-                <div className="header-user-info">
+                <Link
+                  href={
+                    activeProfile?.username
+                      ? `/user/${encodeURIComponent(activeProfile.username)}`
+                      : '/chats'
+                  }
+                  className="header-user-info"
+                >
                   <span className="header-display-name">
                     {activeProfile?.display_name ||
                       activeProfile?.username ||
@@ -1102,6 +1111,7 @@ export default function Chats() {
                   <small
                     className={`header-last-seen ${
                       activeProfile?.last_seen &&
+                      currentTime - new Date(activeProfile.last_seen).getTime() >= 0 &&
                       currentTime - new Date(activeProfile.last_seen).getTime() < 2 * 60 * 1000
                         ? 'is-online'
                         : ''
@@ -1109,8 +1119,8 @@ export default function Chats() {
                   >
                     {formatLastSeen(activeProfile?.last_seen)}
                   </small>
-                </div>
-              </Link>
+                </Link>
+              </div>
             </header>
 
             <div
@@ -1525,6 +1535,8 @@ export default function Chats() {
           background: linear-gradient(90deg, transparent, rgba(255,255,255,.13), transparent);
         }
 
+        /* Горизонтальный контейнер: аватар слева, информация справа */
+
         .header-profile-link {
           display: flex !important;
           flex-direction: row !important;
@@ -1534,49 +1546,83 @@ export default function Chats() {
           gap: 12px !important;
           flex: 1 1 auto !important;
           min-width: 0 !important;
+          width: auto !important;
+          height: auto !important;
+          padding: 0 !important;
+          margin: 0 !important;
+          text-decoration: none !important;
           color: inherit;
-          text-decoration: none;
+        }
+
+        .header-avatar-link {
+          display: flex !important;
+          flex-direction: row !important;
+          align-items: center !important;
+          justify-content: center !important;
+          flex: 0 0 43px !important;
+          width: 43px !important;
+          min-width: 43px !important;
+          height: 43px !important;
+          padding: 0 !important;
+          margin: 0 !important;
+          text-decoration: none !important;
+          border: none !important;
+          background: transparent !important;
         }
 
         .header-avatar {
-          display: flex;
+          display: flex !important;
           flex: 0 0 43px !important;
           width: 43px !important;
           height: 43px !important;
           min-width: 43px !important;
+          margin: 0 !important;
           border-radius: 14px;
         }
 
         .header-user-info {
           display: flex !important;
           flex-direction: column !important;
+          flex-wrap: nowrap !important;
           flex: 1 1 auto !important;
           align-items: flex-start !important;
           justify-content: center !important;
-          gap: 4px;
+          gap: 4px !important;
+          width: auto !important;
           min-width: 0 !important;
+          height: auto !important;
+          padding: 0 !important;
+          margin: 0 !important;
           overflow: hidden;
+          text-decoration: none !important;
+          border: none !important;
+          background: transparent !important;
         }
 
         .header-display-name {
-          display: block;
+          display: block !important;
           width: 100%;
+          margin: 0 !important;
           overflow: hidden;
           color: var(--text-main);
           font-size: 14px;
           font-weight: 700;
+          line-height: 1.3;
+          text-decoration: none !important;
           text-overflow: ellipsis;
           white-space: nowrap;
         }
 
         .header-last-seen {
-          display: block;
+          display: block !important;
           width: 100%;
+          margin: 0 !important;
           overflow: hidden;
           color: var(--text-muted);
           font-size: 10px;
           font-weight: 500;
           line-height: 1.3;
+          text-decoration: none !important;
           text-overflow: ellipsis;
           white-space: nowrap;
           opacity: .85;
@@ -1589,6 +1635,19 @@ export default function Chats() {
 
         .header-profile-link:hover .header-display-name {
           color: #b4c3ff;
+        }
+
+        /* Убираем подчёркивания у ссылок и всех их состояний */
+
+        .header-profile-link a,
+        .header-profile-link a:hover,
+        .header-profile-link a:focus,
+        .header-profile-link a:active,
+        .header-profile-link a:visited,
+        .header-profile-link a *,
+        .header-profile-link a:hover *,
+        .header-profile-link a:focus * {
+          text-decoration: none !important;
         }
 
         .back-button {
@@ -2031,6 +2090,13 @@ export default function Chats() {
             display: flex;
           }
 
+          .header-avatar-link {
+            flex-basis: 39px !important;
+            width: 39px !important;
+            min-width: 39px !important;
+            height: 39px !important;
+          }
+
           .header-avatar {
             width: 39px !important;
             height: 39px !important;
@@ -2164,6 +2230,7 @@ export default function Chats() {
             transition: none;
           }
         }
+          
       `}</style>
     </div>
   )
