@@ -14,25 +14,152 @@ export default function Chats() {
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
   const [profiles, setProfiles] = useState({})
+  const [unreadByConversation, setUnreadByConversation] = useState({})
 
   const router = useRouter()
   const messagesContainerRef = useRef(null)
   const targetUserId = router.query.user
 
+  const unreadTotal = Object.values(unreadByConversation).reduce(
+    (total, count) => total + count,
+    0
+  )
+
+  // Передаём количество непрочитанных сообщений сайдбару
+  const publishUnreadCount = useCallback((count) => {
+    if (typeof window === 'undefined') return
+
+    window.dispatchEvent(
+      new CustomEvent('neovoid-unread-count', {
+        detail: { count },
+      })
+    )
+
+    localStorage.setItem('neovoid-unread-count', String(count))
+  }, [])
+
+  const updateUnreadState = useCallback((rows) => {
+    const counts = {}
+
+    ;(rows || []).forEach((message) => {
+      counts[message.conversation_id] =
+        (counts[message.conversation_id] || 0) + 1
+    })
+
+    setUnreadByConversation(counts)
+
+    const total = Object.values(counts).reduce(
+      (sum, count) => sum + count,
+      0
+    )
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent('neovoid-unread-count', {
+          detail: { count: total },
+        })
+      )
+
+      localStorage.setItem('neovoid-unread-count', String(total))
+    }
+  }, [])
+
   const scrollToBottom = useCallback((behavior = 'auto') => {
     requestAnimationFrame(() => {
-      const container = messagesContainerRef.current
+      requestAnimationFrame(() => {
+        const container = messagesContainerRef.current
 
-      if (container) {
-        container.scrollTo({
-          top: container.scrollHeight,
-          behavior,
-        })
-      }
+        if (container) {
+          container.scrollTo({
+            top: container.scrollHeight,
+            behavior,
+          })
+        }
+      })
     })
   }, [])
 
-  // Загрузка пользователя, чатов и профилей
+  // Обновление списка непрочитанных сообщений
+  const refreshUnread = useCallback(async (currentUser, currentConversations) => {
+    if (!currentUser) return
+
+    const conversationIds = (currentConversations || []).map(
+      (conversation) => conversation.id
+    )
+
+    if (conversationIds.length === 0) {
+      updateUnreadState([])
+      return
+    }
+
+    const { data, error: unreadError } = await supabase
+      .from('messages')
+      .select('conversation_id')
+      .in('conversation_id', conversationIds)
+      .eq('is_read', false)
+      .neq('sender_id', currentUser.id)
+
+    if (unreadError) {
+      console.error('Unread messages error:', unreadError.message)
+      return
+    }
+
+    updateUnreadState(data || [])
+  }, [updateUnreadState])
+
+  // Обновление списка диалогов
+  const refreshConversations = useCallback(async (currentUser) => {
+    if (!currentUser) return
+
+    const { data, error: conversationsError } = await supabase
+      .from('conversations')
+      .select('*')
+      .or(
+        `participant_one.eq.${currentUser.id},participant_two.eq.${currentUser.id}`
+      )
+      .order('updated_at', { ascending: false })
+
+    if (conversationsError) {
+      console.error('Conversations refresh error:', conversationsError.message)
+      return
+    }
+
+    setConversations(data || [])
+    await refreshUnread(currentUser, data || [])
+  }, [refreshUnread])
+
+  // Пометить входящие сообщения диалога прочитанными
+  const markConversationRead = useCallback(async (conversationId, currentUser) => {
+  if (!conversationId || !currentUser) return
+
+  const { error: readError } = await supabase.rpc(
+    'mark_conversation_messages_read',
+    {
+      p_conversation_id: conversationId,
+    }
+  )
+
+  if (readError) {
+    console.error('Не удалось отметить сообщения прочитанными:', readError)
+    setError('Не удалось обновить статус прочтения: ' + readError.message)
+    return
+  }
+
+  setUnreadByConversation((previous) => {
+    const updated = { ...previous }
+    delete updated[conversationId]
+
+    const total = Object.values(updated).reduce(
+      (sum, count) => sum + count,
+      0
+    )
+
+    publishUnreadCount(total)
+    return updated
+  })
+}, [publishUnreadCount])
+
+  // Первоначальная загрузка
   useEffect(() => {
     if (!router.isReady) return
 
@@ -45,18 +172,19 @@ export default function Chats() {
       setMessages([])
 
       try {
-        const { data: userData, error: userError } =
-          await supabase.auth.getUser()
+        const { data: sessionData, error: sessionError } =
+          await supabase.auth.getSession()
 
         if (!isActive) return
 
-        if (userError || !userData?.user) {
+        const currentUser = sessionData?.session?.user
+
+        if (sessionError || !currentUser) {
           setError('Не удалось определить пользователя')
           router.replace('/login')
           return
         }
 
-        const currentUser = userData.user
         setUser(currentUser)
 
         const requestedUserId = Array.isArray(targetUserId)
@@ -92,46 +220,11 @@ export default function Chats() {
         if (!isActive) return
 
         if (conversationsError) {
-          setError(
-            'Не удалось загрузить чаты: ' +
-            conversationsError.message
-          )
+          setError('Не удалось загрузить чаты: ' + conversationsError.message)
           return
         }
 
-        const loadedConversations = conversationsData || []
-        setConversations(loadedConversations)
-
-        const participantIds = loadedConversations.map(
-          (conversation) =>
-            conversation.participant_one === currentUser.id
-              ? conversation.participant_two
-              : conversation.participant_one
-        )
-
-        const uniqueParticipantIds = [...new Set(participantIds)]
-        const profilesMap = {}
-
-        if (uniqueParticipantIds.length > 0) {
-          const { data: profilesData, error: profilesError } =
-            await supabase
-              .from('profiles')
-              .select('id, display_name, username')
-              .in('id', uniqueParticipantIds)
-
-          if (!isActive) return
-
-          if (profilesError) {
-            setError(
-              'Не удалось загрузить профили: ' +
-              profilesError.message
-            )
-          } else {
-            ;(profilesData || []).forEach((profile) => {
-              profilesMap[profile.id] = profile
-            })
-          }
-        }
+        let loadedConversations = conversationsData || []
 
         // Если пользователь пришёл со страницы профиля
         if (requestedUserId) {
@@ -155,10 +248,7 @@ export default function Chats() {
             if (!isActive) return
 
             if (conversationError) {
-              setError(
-                'Не удалось создать чат: ' +
-                conversationError.message
-              )
+              setError('Не удалось создать чат: ' + conversationError.message)
               return
             }
 
@@ -171,35 +261,58 @@ export default function Chats() {
               return
             }
 
-            setConversations((previous) => {
-              if (previous.some((item) => item.id === conversation.id)) {
-                return previous
-              }
-
-              return [conversation, ...previous]
-            })
-          }
-
-          if (!profilesMap[requestedUserId]) {
-            const { data: targetProfile } = await supabase
-              .from('profiles')
-              .select('id, display_name, username')
-              .eq('id', requestedUserId)
-              .maybeSingle()
-
-            if (!isActive) return
-
-            if (targetProfile) {
-              profilesMap[requestedUserId] = targetProfile
+            if (!loadedConversations.some((item) => item.id === conversation.id)) {
+              loadedConversations = [conversation, ...loadedConversations]
             }
           }
+        }
 
-          setProfiles(profilesMap)
-          setActiveConversation(conversation)
-        } else {
-          setProfiles(profilesMap)
-          // Не открываем первый чат автоматически.
-          // Сначала пользователь видит список диалогов.
+        setConversations(loadedConversations)
+
+        const participantIds = loadedConversations.map(
+          (conversation) =>
+            conversation.participant_one === currentUser.id
+              ? conversation.participant_two
+              : conversation.participant_one
+        )
+
+        const uniqueParticipantIds = [...new Set(participantIds)]
+        const profilesMap = {}
+
+        if (uniqueParticipantIds.length > 0) {
+          const { data: profilesData, error: profilesError } =
+            await supabase
+              .from('profiles')
+              .select('id, display_name, username')
+              .in('id', uniqueParticipantIds)
+
+          if (!isActive) return
+
+          if (profilesError) {
+            setError('Не удалось загрузить профили: ' + profilesError.message)
+          } else {
+            ;(profilesData || []).forEach((profile) => {
+              profilesMap[profile.id] = profile
+            })
+          }
+        }
+
+        setProfiles(profilesMap)
+
+        await refreshUnread(currentUser, loadedConversations)
+
+        if (requestedUserId) {
+          const conversation = loadedConversations.find(
+            (item) =>
+              (item.participant_one === currentUser.id &&
+                item.participant_two === requestedUserId) ||
+              (item.participant_two === currentUser.id &&
+                item.participant_one === requestedUserId)
+          )
+
+          if (conversation) {
+            setActiveConversation(conversation)
+          }
         }
       } catch (unexpectedError) {
         if (isActive) {
@@ -218,9 +331,77 @@ export default function Chats() {
     return () => {
       isActive = false
     }
-  }, [router.isReady, targetUserId])
+  }, [router.isReady, targetUserId, router, refreshUnread])
 
-  // Загрузка сообщений и подключение Realtime
+  // Глобальное обновление через Supabase Realtime
+  useEffect(() => {
+    if (!user) return
+
+    const channel = supabase
+      .channel(`user_chats_${user.id}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'messages',
+        },
+        async (payload) => {
+          const message = payload.new
+
+          if (!message?.id) return
+
+          // Новое сообщение в открытом диалоге
+          if (
+            payload.eventType === 'INSERT' &&
+            activeConversation?.id === message.conversation_id
+          ) {
+            setMessages((previous) => {
+              if (previous.some((item) => item.id === message.id)) {
+                return previous
+              }
+
+              return [...previous, message]
+            })
+
+            if (message.sender_id !== user.id) {
+              await markConversationRead(message.conversation_id, user)
+            }
+
+            scrollToBottom('smooth')
+          }
+
+          // Пересчитываем непрочитанные при любом изменении сообщений
+          await refreshUnread(user, conversations)
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'conversations',
+        },
+        async () => {
+          await refreshConversations(user)
+        }
+      )
+      .subscribe()
+
+    return () => {
+      supabase.removeChannel(channel)
+    }
+  }, [
+    user,
+    activeConversation,
+    conversations,
+    refreshUnread,
+    refreshConversations,
+    markConversationRead,
+    scrollToBottom,
+  ])
+
+  // Загрузка сообщений выбранного диалога
   useEffect(() => {
     if (!activeConversation || !user) return
 
@@ -236,63 +417,37 @@ export default function Chats() {
       if (!isActive) return
 
       if (messagesError) {
-        setError(
-          'Не удалось загрузить сообщения: ' +
-          messagesError.message
-        )
+        setError('Не удалось загрузить сообщения: ' + messagesError.message)
         return
       }
 
       setMessages(data || [])
+      scrollToBottom('auto')
 
-      requestAnimationFrame(() => {
-        scrollToBottom('auto')
-      })
+      await markConversationRead(activeConversation.id, user)
     }
 
     fetchMessages()
 
-    const channel = supabase
-      .channel(`chat_${activeConversation.id}`)
-      .on(
-        'postgres_changes',
-        {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'messages',
-          filter: `conversation_id=eq.${activeConversation.id}`,
-        },
-        (payload) => {
-          setMessages((previous) => {
-            if (previous.some((item) => item.id === payload.new.id)) {
-              return previous
-            }
-
-            return [...previous, payload.new]
-          })
-
-          scrollToBottom('smooth')
-        }
-      )
-      .subscribe()
-
     return () => {
       isActive = false
-      supabase.removeChannel(channel)
     }
-  }, [activeConversation, user, scrollToBottom])
+  }, [activeConversation, user, scrollToBottom, markConversationRead])
 
-  // Прокрутка вниз после изменения списка сообщений
   useEffect(() => {
     scrollToBottom('auto')
   }, [messages, scrollToBottom])
 
   // Открыть диалог
-  const openConversation = (conversation) => {
+  const openConversation = async (conversation) => {
     setError('')
     setMessages([])
     setNewMessage('')
     setActiveConversation(conversation)
+
+    if (user) {
+      await markConversationRead(conversation.id, user)
+    }
   }
 
   // Вернуться к списку чатов
@@ -313,12 +468,7 @@ export default function Chats() {
 
     const messageText = newMessage.trim()
 
-    if (
-      !messageText ||
-      !activeConversation ||
-      !user ||
-      sending
-    ) {
+    if (!messageText || !activeConversation || !user || sending) {
       return
     }
 
@@ -326,17 +476,26 @@ export default function Chats() {
     setError('')
 
     try {
-      const { error: insertError } = await supabase
+      const { data, error: insertError } = await supabase
         .from('messages')
         .insert({
           conversation_id: activeConversation.id,
           sender_id: user.id,
           content: messageText,
         })
+        .select()
+        .single()
 
       if (insertError) {
         setError('Ошибка отправки: ' + insertError.message)
         return
+      }
+
+      if (data) {
+        setMessages((previous) => {
+          if (previous.some((item) => item.id === data.id)) return previous
+          return [...previous, data]
+        })
       }
 
       setNewMessage('')
@@ -362,6 +521,8 @@ export default function Chats() {
           ? { ...previous, updated_at: refreshedAt }
           : previous
       )
+
+      scrollToBottom('smooth')
     } catch (unexpectedError) {
       setError(
         'Неожиданная ошибка: ' +
@@ -370,22 +531,6 @@ export default function Chats() {
     } finally {
       setSending(false)
     }
-  }
-
-  if (loading) {
-    return (
-      <div className="chat-loading">
-        Загрузка чатов...
-
-        <style jsx>{`
-          .chat-loading {
-            color: var(--neon-blue);
-            text-align: center;
-            margin-top: 20vh;
-          }
-        `}</style>
-      </div>
-    )
   }
 
   const getOtherUserId = (conversation) =>
@@ -401,39 +546,82 @@ export default function Chats() {
     ? profiles[activeOtherId]
     : null
 
+  if (loading) {
+    return (
+      <div className="chat-loading">
+        <div className="loading-spinner" />
+        <span>Загрузка чатов...</span>
+
+        <style jsx>{`
+          .chat-loading {
+            min-height: 50vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 14px;
+            color: var(--text-muted);
+          }
+
+          .loading-spinner {
+            width: 28px;
+            height: 28px;
+            border: 2px solid rgba(130, 153, 237, 0.15);
+            border-top-color: var(--neon-blue, #8299ed);
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+          }
+
+          @keyframes spin {
+            to { transform: rotate(360deg); }
+          }
+        `}</style>
+      </div>
+    )
+  }
+
   return (
     <div
       className={`chat-layout ${
         activeConversation ? 'chat-is-open' : 'chat-list-open'
       }`}
     >
-      {/* СПИСОК ДИАЛОГОВ */}
       <aside className="conversation-list">
         <div className="list-heading">
-          <h2>Чаты</h2>
+          <div>
+            <span className="section-eyebrow">NEOVOID MESSAGES</span>
+            <h2>Сообщения</h2>
+          </div>
+
+          <span className="chat-count" title="Непрочитанные сообщения">
+            {unreadTotal}
+          </span>
         </div>
 
         <div className="conversation-items">
           {conversations.length === 0 ? (
-            <p className="empty-list">Нет чатов</p>
+            <div className="empty-list">
+              <div className="empty-icon">✉</div>
+              <p>Пока нет диалогов</p>
+              <span>Начните общение с автором или подписчиком</span>
+            </div>
           ) : (
             conversations.map((conversation) => {
               const otherId = getOtherUserId(conversation)
               const profile = profiles[otherId]
-              const isActive =
-                activeConversation?.id === conversation.id
+              const isActive = activeConversation?.id === conversation.id
+              const unreadCount = unreadByConversation[conversation.id] || 0
 
               return (
                 <button
                   type="button"
                   key={conversation.id}
-                  className={`conversation-item ${
-                    isActive ? 'selected' : ''
-                  }`}
+                  className={`conversation-item ${isActive ? 'selected' : ''}`}
                   onClick={() => openConversation(conversation)}
                 >
                   <div className="user-avatar">
                     {profile?.display_name?.charAt(0).toUpperCase() || '?'}
+                    <span className="avatar-glow" />
                   </div>
 
                   <div className="conversation-info">
@@ -444,9 +632,17 @@ export default function Chats() {
                     <p className="conversation-username">
                       {profile?.username
                         ? `@${profile.username}`
-                        : ''}
+                        : 'Участник NEOVOID'}
                     </p>
                   </div>
+
+                  {unreadCount > 0 && (
+                    <span className="conversation-unread">
+                      {unreadCount > 99 ? '99+' : unreadCount}
+                    </span>
+                  )}
+
+                  <span className="conversation-arrow">›</span>
                 </button>
               )
             })
@@ -454,11 +650,9 @@ export default function Chats() {
         </div>
       </aside>
 
-      {/* ОКНО ПЕРЕПИСКИ */}
       <main className="chat-window">
         {activeConversation ? (
           <>
-            {/* ШАПКА ЧАТА */}
             <header className="chat-header">
               <button
                 type="button"
@@ -466,7 +660,7 @@ export default function Chats() {
                 onClick={backToChats}
                 aria-label="Назад к чатам"
               >
-                ←
+                <span>‹</span>
               </button>
 
               <div className="user-avatar header-avatar">
@@ -474,28 +668,33 @@ export default function Chats() {
               </div>
 
               <div className="header-user-info">
-                <h3>
-                  {activeProfile?.display_name || 'Пользователь'}
-                </h3>
+                <h3>{activeProfile?.display_name || 'Пользователь'}</h3>
 
-                {activeProfile?.username && (
-                  <Link
-                    href={`/user/${encodeURIComponent(
-                      activeProfile.username
-                    )}`}
-                  >
-                    Посмотреть профиль
+                {activeProfile?.username ? (
+                  <Link href={`/user/${encodeURIComponent(activeProfile.username)}`}>
+                    @{activeProfile.username}
                   </Link>
+                ) : (
+                  <span className="profile-caption">NEOVOID member</span>
                 )}
+              </div>
+
+              <div className="header-status">
+                <span className="status-dot" />
+                <span>Диалог</span>
               </div>
             </header>
 
-            {/* СООБЩЕНИЯ */}
-            <div
-              className="messages-container"
-              ref={messagesContainerRef}
-            >
+            <div className="messages-container" ref={messagesContainerRef}>
               <div className="messages-list">
+                {messages.length === 0 && (
+                  <div className="empty-messages">
+                    <div className="empty-messages-icon">✦</div>
+                    <p>Начало вашего диалога</p>
+                    <span>Напишите первое сообщение</span>
+                  </div>
+                )}
+
                 {messages.map((message) => {
                   const isMine = message.sender_id === user.id
 
@@ -511,13 +710,10 @@ export default function Chats() {
                       </div>
 
                       <span className="message-time">
-                        {new Date(message.created_at).toLocaleTimeString(
-                          [],
-                          {
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          }
-                        )}
+                        {new Date(message.created_at).toLocaleTimeString([], {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
                       </span>
                     </div>
                   )
@@ -525,18 +721,9 @@ export default function Chats() {
               </div>
             </div>
 
-            {/* ОШИБКА */}
-            {error && (
-              <div className="chat-error">
-                {error}
-              </div>
-            )}
+            {error && <div className="chat-error">{error}</div>}
 
-            {/* ПОЛЕ ВВОДА */}
-            <form
-              className="message-form"
-              onSubmit={handleSendMessage}
-            >
+            <form className="message-form" onSubmit={handleSendMessage}>
               <input
                 type="text"
                 value={newMessage}
@@ -557,43 +744,111 @@ export default function Chats() {
           </>
         ) : (
           <div className="empty-chat">
-            {error || 'Выберите чат'}
+            <div className="empty-chat-content">
+              <div className="empty-chat-icon">✦</div>
+              <h3>Ваше пространство общения</h3>
+              <p>Выберите диалог слева, чтобы продолжить переписку</p>
+            </div>
           </div>
         )}
       </main>
 
       <style jsx>{`
         .chat-layout {
+          --chat-blue: #8299ed;
+          --chat-purple: #a18ad9;
+          --chat-line: rgba(165, 175, 235, 0.12);
+
+          position: relative;
+          isolation: isolate;
+          display: flex;
+          width: 100%;
           height: calc(100dvh - 60px);
           min-height: 0;
-          width: 100%;
-          display: flex;
           overflow: hidden;
-          background: var(--bg-deep);
+          box-sizing: border-box;
+          color: var(--text-main);
+          background:
+            radial-gradient(ellipse at 75% 5%, rgba(112,105,190,.11), transparent 40%),
+            radial-gradient(ellipse at 15% 90%, rgba(82,116,200,.09), transparent 42%),
+            var(--bg-deep);
+        }
+
+        .chat-layout *,
+        .chat-layout *::before,
+        .chat-layout *::after {
+          box-sizing: border-box;
         }
 
         .conversation-list {
-          width: 300px;
-          min-width: 260px;
-          flex-shrink: 0;
+          position: relative;
+          z-index: 2;
           display: flex;
           flex-direction: column;
-          border-right: 1px solid var(--border-glow);
-          background: rgba(20, 15, 35, 0.5);
+          width: 320px;
+          min-width: 280px;
+          height: 100%;
           min-height: 0;
+          flex-shrink: 0;
+          overflow: hidden;
+          background: linear-gradient(145deg, rgba(255,255,255,.045), transparent 45%), rgba(14,16,29,.78);
+          border-right: 1px solid var(--chat-line);
+          backdrop-filter: blur(28px) saturate(145%);
+          -webkit-backdrop-filter: blur(28px) saturate(145%);
+        }
+
+        .conversation-list::after {
+          content: '';
+          position: absolute;
+          top: 0;
+          right: 0;
+          width: 1px;
+          height: 100%;
+          background: linear-gradient(to bottom, rgba(151,167,255,.18), transparent 45%, rgba(160,130,220,.12));
+          pointer-events: none;
         }
 
         .list-heading {
-          padding: 20px;
-          border-bottom: 1px solid var(--border-glow);
-          text-align: center;
+          min-height: 90px;
           flex-shrink: 0;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          padding: 18px 22px;
+          border-bottom: 1px solid var(--chat-line);
+          background: rgba(255,255,255,.015);
+        }
+
+        .section-eyebrow {
+          display: block;
+          margin-bottom: 5px;
+          color: var(--chat-purple);
+          font-size: 9px;
+          font-weight: 800;
+          letter-spacing: 2px;
         }
 
         .list-heading h2 {
           margin: 0;
-          font-size: 18px;
-          color: var(--neon-blue);
+          color: var(--text-main);
+          font-size: 21px;
+          font-weight: 700;
+          letter-spacing: -.5px;
+        }
+
+        .chat-count {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          min-width: 29px;
+          height: 29px;
+          padding: 0 8px;
+          border: 1px solid rgba(130,153,237,.18);
+          border-radius: 10px;
+          color: var(--chat-blue);
+          background: rgba(130,153,237,.09);
+          font-size: 12px;
+          font-weight: 700;
         }
 
         .conversation-items {
@@ -601,52 +856,71 @@ export default function Chats() {
           min-height: 0;
           overflow-y: auto;
           overflow-x: hidden;
-        }
-
-        .empty-list {
-          text-align: center;
-          color: var(--text-muted);
-          margin-top: 25px;
+          padding: 10px;
+          overscroll-behavior: contain;
         }
 
         .conversation-item {
+          position: relative;
           width: 100%;
-          padding: 15px 20px;
+          min-height: 76px;
           display: flex;
           align-items: center;
-          gap: 12px;
+          gap: 13px;
+          padding: 12px;
+          margin-bottom: 5px;
+          overflow: hidden;
+          color: var(--text-main);
           text-align: left;
-          border: 0;
-          border-left: 3px solid transparent;
+          border: 1px solid transparent;
+          border-radius: 17px;
           background: transparent;
           cursor: pointer;
-          color: var(--text-main);
+          transition: background .2s ease, border-color .2s ease, transform .2s ease;
         }
 
-        .conversation-item:hover,
-        .conversation-item.selected {
-          background: rgba(138, 43, 226, 0.2);
+        .conversation-item:hover {
+          background: rgba(255,255,255,.045);
+          border-color: rgba(255,255,255,.055);
+        }
+
+        .conversation-item:active {
+          transform: scale(.99);
         }
 
         .conversation-item.selected {
-          border-left-color: var(--neon-purple);
+          border-color: rgba(130,153,237,.19);
+          background: linear-gradient(110deg, rgba(130,153,237,.14), rgba(161,138,217,.09));
+          box-shadow: inset 0 1px 0 rgba(255,255,255,.045);
         }
 
         .user-avatar {
-          width: 42px;
-          height: 42px;
-          min-width: 42px;
-          border-radius: 50%;
-          background: linear-gradient(
-            45deg,
-            var(--neon-blue),
-            var(--neon-purple)
-          );
+          position: relative;
+          width: 45px;
+          height: 45px;
+          min-width: 45px;
           display: flex;
           align-items: center;
           justify-content: center;
-          color: white;
-          font-weight: bold;
+          overflow: hidden;
+          border: 1px solid rgba(255,255,255,.2);
+          border-radius: 15px;
+          color: #fff;
+          background: linear-gradient(135deg, #8299ed, #9a83cf 55%, #6e75b9);
+          font-size: 18px;
+          font-weight: 800;
+          box-shadow: 0 5px 18px rgba(104,119,205,.18), inset 0 1px 0 rgba(255,255,255,.28);
+        }
+
+        .avatar-glow {
+          position: absolute;
+          top: -20px;
+          left: -10px;
+          width: 45px;
+          height: 25px;
+          transform: rotate(-35deg);
+          background: rgba(255,255,255,.18);
+          filter: blur(10px);
         }
 
         .conversation-info {
@@ -663,102 +937,252 @@ export default function Chats() {
         }
 
         .conversation-name {
-          font-weight: 600;
+          margin-bottom: 5px;
           color: var(--text-main);
+          font-size: 13px;
+          font-weight: 700;
         }
 
         .conversation-username {
-          font-size: 12px;
           color: var(--text-muted);
+          font-size: 11px;
         }
 
-        .chat-window {
-          flex: 1;
-          min-width: 0;
-          min-height: 0;
-          display: flex;
-          flex-direction: column;
-          overflow: hidden;
-        }
-
-        .empty-chat {
-          flex: 1;
+        .conversation-unread {
           display: flex;
           align-items: center;
           justify-content: center;
-          color: var(--text-muted);
+          min-width: 21px;
+          height: 21px;
+          padding: 0 6px;
+          border-radius: 20px;
+          color: #fff;
+          background: linear-gradient(135deg, #8299ed, #a18ad9);
+          box-shadow: 0 3px 12px rgba(130,153,237,.25);
+          font-size: 10px;
+          font-weight: 800;
+        }
+
+        .conversation-arrow {
+          color: rgba(170,180,220,.35);
+          font-size: 23px;
+          transition: transform .2s ease;
+        }
+
+        .conversation-item:hover .conversation-arrow {
+          transform: translateX(3px);
+          color: var(--chat-blue);
+        }
+
+        .empty-list {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          min-height: 230px;
+          padding: 25px;
           text-align: center;
-          padding: 20px;
+        }
+
+        .empty-icon {
+          width: 52px;
+          height: 52px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          margin-bottom: 14px;
+          border: 1px solid var(--chat-line);
+          border-radius: 17px;
+          color: var(--chat-blue);
+          background: rgba(130,153,237,.08);
+          font-size: 23px;
+        }
+
+        .empty-list p {
+          margin: 0 0 7px;
+          color: var(--text-main);
+          font-size: 14px;
+          font-weight: 700;
+        }
+
+        .empty-list span {
+          max-width: 210px;
+          color: var(--text-muted);
+          font-size: 11px;
+          line-height: 1.6;
+        }
+
+        .chat-window {
+          position: relative;
+          isolation: isolate;
+          flex: 1;
+          min-width: 0;
+          min-height: 0;
+          height: 100%;
+          display: flex;
+          flex-direction: column;
+          overflow: hidden;
+          background: radial-gradient(ellipse at 80% 0%, rgba(119,111,190,.09), transparent 45%), rgba(9,11,21,.46);
+        }
+
+        .chat-window::before,
+        .chat-window::after {
+          content: '';
+          position: absolute;
+          z-index: -1;
+          width: 400px;
+          height: 400px;
+          border-radius: 50%;
+          filter: blur(90px);
+          pointer-events: none;
+        }
+
+        .chat-window::before {
+          top: -180px;
+          right: -100px;
+          background: rgba(125,117,210,.055);
+        }
+
+        .chat-window::after {
+          bottom: -180px;
+          left: 10%;
+          background: rgba(94,135,205,.045);
         }
 
         .chat-header {
+          position: relative;
+          z-index: 3;
           min-height: 76px;
-          flex-shrink: 0;
-          padding: 12px 20px;
-          border-bottom: 1px solid var(--border-glow);
+          flex: 0 0 76px;
           display: flex;
           align-items: center;
-          gap: 12px;
-          background: rgba(20, 15, 35, 0.5);
+          gap: 13px;
+          padding: 10px 24px;
+          border-bottom: 1px solid var(--chat-line);
+          background: linear-gradient(110deg, rgba(255,255,255,.045), rgba(255,255,255,.012)), rgba(15,17,31,.78);
+          backdrop-filter: blur(28px) saturate(150%);
+          -webkit-backdrop-filter: blur(28px) saturate(150%);
+          box-shadow: 0 5px 25px rgba(0,0,0,.08);
         }
 
-        .back-button {
-          display: none;
-          border: 0;
-          background: transparent;
-          color: var(--neon-blue);
-          font-size: 28px;
-          cursor: pointer;
-          padding: 4px 10px 4px 0;
+        .chat-header::before {
+          content: '';
+          position: absolute;
+          top: 0;
+          left: 5%;
+          right: 5%;
+          height: 1px;
+          background: linear-gradient(90deg, transparent, rgba(255,255,255,.13), transparent);
+        }
+
+        .header-avatar {
+          width: 43px;
+          height: 43px;
+          min-width: 43px;
+          border-radius: 14px;
         }
 
         .header-user-info {
+          flex: 1;
           min-width: 0;
         }
 
         .header-user-info h3 {
-          margin: 0;
+          margin: 0 0 4px;
+          overflow: hidden;
           color: var(--text-main);
-          font-size: 16px;
+          font-size: 14px;
+          font-weight: 700;
+          text-overflow: ellipsis;
+          white-space: nowrap;
         }
 
-        .header-user-info a {
-          color: var(--neon-blue);
-          font-size: 12px;
+        .header-user-info a,
+        .profile-caption {
+          color: var(--chat-blue);
+          font-size: 11px;
           text-decoration: none;
         }
 
-        /* Область сообщений */
-        .messages-container {
-          flex: 1;
-          min-height: 0;
-          display: flex;
-          flex-direction: column;
-          overflow-y: auto;
-          overflow-x: hidden;
-          padding: 20px;
-          overscroll-behavior: contain;
-          -webkit-overflow-scrolling: touch;
+        .header-user-info a:hover {
+          color: #b4c3ff;
         }
 
-        /*
-          margin-top: auto прижимает короткий список сообщений
-          к низу. Когда сообщений становится много, список
-          растёт вверх и появляется обычная прокрутка.
-        */
-        .messages-list {
-          margin-top: auto;
+        .header-status {
+          display: flex;
+          align-items: center;
+          gap: 7px;
+          padding: 8px 11px;
+          border: 1px solid rgba(130,153,237,.12);
+          border-radius: 20px;
+          color: var(--text-muted);
+          background: rgba(255,255,255,.025);
+          font-size: 10px;
+        }
+
+        .status-dot {
+          width: 6px;
+          height: 6px;
+          border-radius: 50%;
+          background: #8d9ee8;
+          box-shadow: 0 0 9px rgba(141,158,232,.6);
+        }
+
+        .back-button {
+          display: none;
+          width: 35px;
+          height: 40px;
+          flex-shrink: 0;
+          align-items: center;
+          justify-content: center;
+          padding: 0;
+          border: 0;
+          border-radius: 12px;
+          color: var(--chat-blue);
+          background: rgba(130,153,237,.08);
+          font-size: 32px;
+          line-height: 1;
+          cursor: pointer;
+        }
+
+        .messages-container {
+          position: relative;
+          z-index: 1;
+          flex: 1 1 0;
+          min-width: 0;
+          min-height: 0;
+          width: 100%;
           display: flex;
           flex-direction: column;
-          gap: 10px;
+          overflow-x: hidden;
+          overflow-y: auto;
+          padding: 24px clamp(16px, 4vw, 48px);
+          overscroll-behavior: contain;
+          -webkit-overflow-scrolling: touch;
+          scrollbar-gutter: stable;
+        }
+
+        .messages-list {
           width: 100%;
+          min-height: 100%;
+          display: flex;
+          flex-direction: column;
+          justify-content: flex-end;
+          gap: 13px;
+          margin-top: auto;
         }
 
         .message-row {
           display: flex;
           flex-direction: column;
-          max-width: min(75%, 600px);
+          max-width: min(72%, 620px);
           flex-shrink: 0;
+          animation: messageAppear .2s ease both;
+        }
+
+        @keyframes messageAppear {
+          from { opacity: 0; transform: translateY(5px); }
+          to { opacity: 1; transform: translateY(0); }
         }
 
         .my-message {
@@ -772,89 +1196,291 @@ export default function Chats() {
         }
 
         .message-bubble {
-          padding: 10px 15px;
-          border-radius: 15px;
-          overflow-wrap: anywhere;
+          position: relative;
+          max-width: 100%;
+          overflow: hidden;
+          padding: 12px 16px;
+          border: 1px solid rgba(190,200,255,.12);
+          border-radius: 17px;
           color: var(--text-main);
-          background: var(--bg-card);
-          border: 1px solid var(--border-glow);
+          background: linear-gradient(135deg, rgba(255,255,255,.065), rgba(255,255,255,.018)), rgba(27,30,48,.68);
+          box-shadow: 0 5px 18px rgba(0,0,0,.08), inset 0 1px 0 rgba(255,255,255,.045);
+          font-size: 13px;
+          line-height: 1.55;
+          overflow-wrap: anywhere;
+          white-space: pre-wrap;
+        }
+
+        .message-bubble::before {
+          content: '';
+          position: absolute;
+          top: 0;
+          left: 12%;
+          width: 65%;
+          height: 1px;
+          background: linear-gradient(90deg, transparent, rgba(255,255,255,.12), transparent);
         }
 
         .my-message .message-bubble {
-          color: white;
-          border: none;
-          background: linear-gradient(
-            90deg,
-            var(--neon-purple),
-            var(--neon-blue)
-          );
-          border-bottom-right-radius: 2px;
+          color: #fff;
+          border: 1px solid rgba(190,190,255,.2);
+          border-bottom-right-radius: 5px;
+          background: linear-gradient(125deg, rgba(130,153,237,.94), rgba(142,128,206,.94));
+          box-shadow: 0 7px 22px rgba(105,116,205,.16), inset 0 1px 0 rgba(255,255,255,.2);
         }
 
         .their-message .message-bubble {
-          border-bottom-left-radius: 2px;
+          border-bottom-left-radius: 5px;
         }
 
         .message-time {
-          margin-top: 3px;
-          font-size: 10px;
+          margin: 5px 4px 0;
           color: var(--text-muted);
+          font-size: 9px;
+          opacity: .75;
         }
 
-        /* Поле ввода всегда остаётся внизу окна */
-        .message-form {
-          flex-shrink: 0;
+        .empty-messages {
+          flex: 1;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          min-height: 220px;
+          text-align: center;
+        }
+
+        .empty-messages-icon {
+          width: 55px;
+          height: 55px;
           display: flex;
           align-items: center;
-          gap: 10px;
-          padding: 15px 20px;
-          padding-bottom: max(15px, env(safe-area-inset-bottom));
-          border-top: 1px solid var(--border-glow);
-          background: rgba(20, 15, 35, 0.95);
+          justify-content: center;
+          margin-bottom: 15px;
+          border: 1px solid rgba(130,153,237,.17);
+          border-radius: 18px;
+          color: var(--chat-blue);
+          background: rgba(130,153,237,.08);
+          box-shadow: 0 0 30px rgba(130,153,237,.07);
+          font-size: 25px;
+        }
+
+        .empty-messages p {
+          margin: 0 0 6px;
+          color: var(--text-main);
+          font-size: 14px;
+          font-weight: 700;
+        }
+
+        .empty-messages span {
+          color: var(--text-muted);
+          font-size: 11px;
+        }
+
+        .message-form {
           position: relative;
-          z-index: 2;
+          z-index: 4;
+          flex: 0 0 auto;
+          width: 100%;
+          min-width: 0;
+          display: flex;
+          align-items: center;
+          gap: 11px;
+          padding: 14px 24px;
+          padding-bottom: max(14px, env(safe-area-inset-bottom));
+          border-top: 1px solid var(--chat-line);
+          background: linear-gradient(110deg, rgba(255,255,255,.035), rgba(255,255,255,.008)), rgba(14,16,29,.91);
+          backdrop-filter: blur(28px) saturate(150%);
+          -webkit-backdrop-filter: blur(28px) saturate(150%);
+          box-shadow: 0 -8px 30px rgba(0,0,0,.09);
+        }
+
+        .message-form::before {
+          content: '';
+          position: absolute;
+          top: 0;
+          left: 15%;
+          right: 15%;
+          height: 1px;
+          background: linear-gradient(90deg, transparent, rgba(255,255,255,.1), transparent);
         }
 
         .message-form input {
-          flex: 1;
+          flex: 1 1 auto;
+          width: 0;
           min-width: 0;
+          height: 46px;
           margin: 0;
+          padding: 0 17px;
+          border: 1px solid rgba(160,175,235,.14);
+          border-radius: 15px;
+          outline: none;
+          color: var(--text-main);
+          background: rgba(255,255,255,.045);
+          font-family: inherit;
+          font-size: 13px;
+          box-shadow: inset 0 1px 3px rgba(0,0,0,.12);
+          transition: border-color .2s ease, background .2s ease, box-shadow .2s ease;
+        }
+
+        .message-form input::placeholder {
+          color: var(--text-muted);
+          opacity: .8;
+        }
+
+        .message-form input:focus {
+          border-color: rgba(130,153,237,.48);
+          background: rgba(255,255,255,.065);
+          box-shadow: 0 0 0 3px rgba(130,153,237,.08), inset 0 1px 3px rgba(0,0,0,.1);
         }
 
         .send-button {
           width: auto;
-          flex-shrink: 0;
-          padding: 0 24px;
+          min-width: 112px;
+          min-height: 46px;
+          flex: 0 0 auto;
           margin: 0;
+          padding: 0 19px;
+          border: 1px solid rgba(190,195,255,.2);
+          border-radius: 14px;
+          color: #fff;
+          background: linear-gradient(120deg, #8299ed, #9b88d4);
+          font-family: inherit;
+          font-size: 12px;
+          font-weight: 700;
+          box-shadow: 0 5px 18px rgba(112,125,205,.17), inset 0 1px 0 rgba(255,255,255,.22);
+          cursor: pointer;
+          transition: transform .2s ease, filter .2s ease, opacity .2s ease;
+        }
+
+        .send-button:hover:not(:disabled) {
+          filter: brightness(1.1);
+          transform: translateY(-1px);
+        }
+
+        .send-button:active:not(:disabled) {
+          transform: scale(.97);
+        }
+
+        .send-button:disabled {
+          opacity: .45;
+          cursor: not-allowed;
+          box-shadow: none;
         }
 
         .chat-error {
-          flex-shrink: 0;
-          margin: 8px 15px;
-          padding: 10px;
-          border-radius: 8px;
-          color: #ff4d4d;
-          background: rgba(255, 77, 77, 0.1);
-          border: 1px solid #ff4d4d;
+          position: relative;
+          z-index: 3;
+          flex: 0 0 auto;
+          margin: 8px 20px;
+          padding: 10px 13px;
+          border: 1px solid rgba(255,100,120,.2);
+          border-radius: 12px;
+          color: #ff9aa9;
+          background: rgba(255,77,100,.08);
+          font-size: 11px;
           overflow-wrap: anywhere;
         }
 
-        /* МОБИЛЬНАЯ ВЕРСИЯ */
+        .empty-chat {
+          flex: 1;
+          min-height: 0;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          padding: 25px;
+          text-align: center;
+        }
+
+        .empty-chat-content {
+          max-width: 340px;
+        }
+
+        .empty-chat-icon {
+          width: 68px;
+          height: 68px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          margin: 0 auto 20px;
+          border: 1px solid rgba(130,153,237,.16);
+          border-radius: 22px;
+          color: var(--chat-blue);
+          background: linear-gradient(135deg, rgba(130,153,237,.12), rgba(161,138,217,.08));
+          box-shadow: 0 10px 35px rgba(0,0,0,.12), inset 0 1px 0 rgba(255,255,255,.08);
+          font-size: 29px;
+        }
+
+        .empty-chat h3 {
+          margin: 0 0 9px;
+          color: var(--text-main);
+          font-size: 18px;
+          font-weight: 700;
+        }
+
+        .empty-chat p {
+          margin: 0;
+          color: var(--text-muted);
+          font-size: 12px;
+          line-height: 1.7;
+        }
+
+        .conversation-items::-webkit-scrollbar,
+        .messages-container::-webkit-scrollbar {
+          width: 5px;
+        }
+
+        .conversation-items::-webkit-scrollbar-track,
+        .messages-container::-webkit-scrollbar-track {
+          background: transparent;
+        }
+
+        .conversation-items::-webkit-scrollbar-thumb,
+        .messages-container::-webkit-scrollbar-thumb {
+          border-radius: 20px;
+          background: rgba(150,165,225,.2);
+          border: 1px solid transparent;
+          background-clip: padding-box;
+        }
+
+        .conversation-items::-webkit-scrollbar-thumb:hover,
+        .messages-container::-webkit-scrollbar-thumb:hover {
+          background: rgba(150,165,225,.42);
+          background-clip: padding-box;
+        }
+
+        .conversation-items,
+        .messages-container {
+          scrollbar-width: thin;
+          scrollbar-color: rgba(150,165,225,.25) transparent;
+        }
+
+        @media (min-width: 701px) and (max-width: 1100px) {
+          .conversation-list {
+            width: 280px;
+            min-width: 250px;
+          }
+
+          .messages-container {
+            padding-right: 24px;
+            padding-left: 24px;
+          }
+
+          .message-form {
+            padding-right: 18px;
+            padding-left: 18px;
+          }
+        }
+
         @media (max-width: 700px) {
           .chat-layout {
-            /*
-              60px — верхняя панель сайта.
-              60px — нижняя навигация сайта.
-            */
-            height: calc(
-              100dvh - 120px - env(safe-area-inset-bottom)
-            );
             width: 100%;
+            height: calc(100dvh - 124px - env(safe-area-inset-bottom, 0px));
+            min-height: 0;
             position: relative;
             overflow: hidden;
           }
 
-          /* Список чатов скрыт, пока открыт диалог */
           .conversation-list {
             display: none;
             width: 100%;
@@ -864,7 +1490,6 @@ export default function Chats() {
             border-right: 0;
           }
 
-          /* На экране списка показываем только список */
           .chat-layout.chat-list-open .conversation-list {
             display: flex;
           }
@@ -873,7 +1498,6 @@ export default function Chats() {
             display: none;
           }
 
-          /* При открытом диалоге список полностью скрываем */
           .chat-layout.chat-is-open .conversation-list {
             display: none !important;
           }
@@ -886,52 +1510,133 @@ export default function Chats() {
           }
 
           .list-heading {
-            padding: 16px;
+            min-height: 76px;
+            padding: 13px 17px;
+          }
+
+          .list-heading h2 {
+            font-size: 19px;
+          }
+
+          .conversation-items {
+            padding: 9px;
+          }
+
+          .conversation-item {
+            min-height: 72px;
+            padding: 11px;
           }
 
           .chat-header {
             min-height: 65px;
-            padding: 10px 14px;
+            flex-basis: 65px;
             gap: 10px;
+            padding: 8px 13px;
           }
 
           .back-button {
-            display: block;
+            display: flex;
           }
 
           .header-avatar {
-            width: 38px;
-            height: 38px;
-            min-width: 38px;
+            width: 39px;
+            height: 39px;
+            min-width: 39px;
+            border-radius: 13px;
+          }
+
+          .header-user-info h3 {
+            font-size: 13px;
+          }
+
+          .header-status {
+            padding: 7px 9px;
+            font-size: 9px;
           }
 
           .messages-container {
-            flex: 1;
+            flex: 1 1 0;
             min-height: 0;
-            padding: 12px;
+            padding: 14px 12px;
+            scrollbar-gutter: auto;
+          }
+
+          .messages-list {
+            gap: 11px;
           }
 
           .message-row {
             max-width: 85%;
           }
 
+          .message-bubble {
+            padding: 10px 13px;
+            border-radius: 15px;
+            font-size: 13px;
+          }
+
           .message-form {
-            padding: 10px;
-            padding-bottom: max(
-              10px,
-              env(safe-area-inset-bottom)
-            );
+            flex: 0 0 auto;
             gap: 7px;
+            padding: 9px 10px;
+            padding-bottom: max(9px, env(safe-area-inset-bottom, 0px));
           }
 
           .message-form input {
-            font-size: 14px;
+            height: 43px;
+            padding: 0 12px;
+            border-radius: 13px;
+            font-size: 13px;
           }
 
           .send-button {
-            padding: 0 13px;
-            font-size: 12px;
-            min-height: 42px;
+            min-width: 88px;
+            min-height: 43px;
+            padding: 0 11px;
+            border-radius: 12px;
+            font-size: 11px;
+          }
+
+          .chat-error {
+            margin: 6px 10px;
+          }
+
+          .empty-chat h3 {
+            font-size: 16px;
+          }
+        }
+
+        @media (max-width: 380px) {
+          .header-status {
+            display: none;
+          }
+
+          .message-form {
+            gap: 6px;
+            padding-right: 8px;
+            padding-left: 8px;
+          }
+
+          .send-button {
+            min-width: 76px;
+            padding: 0 8px;
+            font-size: 10px;
+          }
+
+          .message-row {
+            max-width: 90%;
+          }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          .message-row {
+            animation: none;
+          }
+
+          .conversation-item,
+          .conversation-arrow,
+          .send-button {
+            transition: none;
           }
         }
       `}</style>

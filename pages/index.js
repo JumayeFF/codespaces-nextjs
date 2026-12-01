@@ -17,13 +17,16 @@ export default function Home() {
     setError('')
 
     try {
-      // Получаем текущего пользователя
-      const { data: userData } = await supabase.auth.getUser()
-      const currentUser = userData?.user || null
+      // Получаем сессию. Гость — допустимое состояние.
+      const { data: sessionData, error: sessionError } =
+        await supabase.auth.getSession()
 
+      if (sessionError) throw sessionError
+
+      const currentUser = sessionData?.session?.user || null
       setUser(currentUser)
 
-      // Загружаем публичные публикации
+      // Загружаем публичные публикации.
       const { data: postsData, error: postsError } = await supabase
         .from('posts')
         .select('*')
@@ -31,14 +34,11 @@ export default function Home() {
         .order('created_at', { ascending: false })
         .limit(50)
 
-      if (postsError) {
-        throw postsError
-      }
+      if (postsError) throw postsError
 
       const loadedPosts = postsData || []
       setPosts(loadedPosts)
 
-      // Получаем ID авторов
       const authorIds = [
         ...new Set(loadedPosts.map(post => post.user_id))
       ]
@@ -46,15 +46,15 @@ export default function Home() {
       if (authorIds.length === 0) {
         setProfiles({})
         setLikes([])
-        setLoading(false)
         return
       }
 
-      // Загружаем профили авторов
-      const { data: profilesData, error: profilesError } = await supabase
-        .from('profiles')
-        .select('*')
-        .in('id', authorIds)
+      // Загружаем профили.
+      const { data: profilesData, error: profilesError } =
+        await supabase
+          .from('profiles')
+          .select('*')
+          .in('id', authorIds)
 
       if (profilesError) {
         console.error('Ошибка загрузки профилей:', profilesError)
@@ -68,7 +68,7 @@ export default function Home() {
 
       setProfiles(profilesMap)
 
-      // Загружаем лайки публикаций
+      // Загружаем лайки.
       const postIds = loadedPosts.map(post => post.id)
 
       const { data: likesData, error: likesError } = await supabase
@@ -92,9 +92,20 @@ export default function Home() {
 
   useEffect(() => {
     loadFeed()
+
+    // Обновляем состояние при входе и выходе.
+    const {
+      data: { subscription }
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      setUser(session?.user || null)
+    })
+
+    return () => {
+      subscription.unsubscribe()
+    }
   }, [loadFeed])
 
-  // Поставить или убрать лайк
+  // Лайки.
   const handleToggleLike = async (postId) => {
     if (!user) {
       setError('Войдите в аккаунт, чтобы ставить лайки')
@@ -153,7 +164,6 @@ export default function Home() {
     }
   }
 
-  // Форматирование даты
   const formatDate = (date) => {
     return new Date(date).toLocaleString('ru-RU', {
       day: 'numeric',
@@ -165,412 +175,240 @@ export default function Home() {
   }
 
   return (
-    <main
-      style={{
-        minHeight: '100vh',
-        padding: '30px 16px 50px',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center'
-      }}
-    >
+    <main className="home-page">
+      <div className="home-container">
 
-      {/* Заголовок ленты */}
-      <div
-        style={{
-          width: '100%',
-          maxWidth: '650px',
-          marginBottom: '25px'
-        }}
-      >
-        <h1
-          style={{
-            color: 'var(--neon-blue)',
-            fontSize: '28px',
-            fontWeight: 800,
-            margin: '0 0 8px'
-          }}
-        >
-          Лента
-        </h1>
+        <header className="home-heading">
+          <div>
+            <span className="home-eyebrow">
+              NEOVOID COMMUNITY
+            </span>
 
-        <p
-          style={{
-            color: 'var(--text-muted)',
-            margin: 0,
-            fontSize: '14px'
-          }}
-        >
-          Последние публикации сообщества Neovoid
-        </p>
-      </div>
+            <h1>Главная</h1>
 
-      {/* Ошибки */}
-      {error && (
-        <div
-          style={{
-            width: '100%',
-            maxWidth: '650px',
-            padding: '12px 16px',
-            marginBottom: '20px',
-            borderRadius: '10px',
-            color: '#ff7777',
-            background: 'rgba(255, 60, 60, 0.1)',
-            border: '1px solid rgba(255, 60, 60, 0.3)',
-            fontSize: '13px'
-          }}
-        >
-          {error}
-        </div>
-      )}
+            <p>
+              Открывайте авторов, следите за проектами
+              и находите интересный контент.
+            </p>
+          </div>
 
-      {/* Создание публикации */}
-      {user && (
-        <div
-          className="pandora-card"
-          style={{
-            maxWidth: '650px',
-            marginBottom: '25px',
-            padding: '20px'
-          }}
-        >
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: '10px'
-            }}
-          >
-            <div>
-              <h3
-                style={{
-                  margin: 0,
-                  color: 'var(--text-main)',
-                  fontSize: '16px'
-                }}
-              >
-                Что нового?
-              </h3>
+          <div className="home-heading-decoration">
+            <span />
+            <span />
+            <span />
+          </div>
+        </header>
 
-              <p
-                style={{
-                  color: 'var(--text-muted)',
-                  fontSize: '12px',
-                  margin: '5px 0 0'
-                }}
-              >
-                Поделитесь с сообществом
+        {error && (
+          <div className="home-error">
+            {error}
+          </div>
+        )}
+
+        {user && (
+          <section className="home-create glass-panel">
+            <div className="home-create-icon">+</div>
+
+            <div className="home-create-content">
+              <h3>Создайте публикацию</h3>
+              <p>
+                Поделитесь новостями со своей аудиторией.
               </p>
             </div>
 
-            <Link
-              href="/profile"
-              style={{
-                color: 'var(--neon-blue)',
-                textDecoration: 'none',
-                fontSize: '13px',
-                fontWeight: 600
-              }}
-            >
-              Мой профиль →
+            <Link href="/profile" className="glass-button">
+              Написать <span>→</span>
             </Link>
+          </section>
+        )}
+
+        {!user && !loading && (
+          <section className="home-guest glass-panel">
+            <div className="home-guest-decoration">N</div>
+
+            <div>
+              <h2>Ваше пространство начинается здесь</h2>
+
+              <p>
+                Подписывайтесь на авторов, открывайте
+                эксклюзивные публикации и поддерживайте
+                понравившиеся проекты.
+              </p>
+
+              <div className="home-guest-actions">
+                <Link href="/register" className="glass-button primary">
+                  Создать аккаунт
+                </Link>
+
+                <Link href="/login" className="glass-text-link">
+                  Уже есть аккаунт?
+                </Link>
+              </div>
+            </div>
+          </section>
+        )}
+
+        <div className="feed-heading">
+          <div>
+            <span className="home-eyebrow">DISCOVER</span>
+            <h2>Последние публикации</h2>
           </div>
 
-          <p
-            style={{
-              fontSize: '12px',
-              color: 'var(--text-muted)',
-              marginBottom: 0
-            }}
-          >
-            Создать публикацию можно в своём профиле.
-          </p>
-        </div>
-      )}
-
-      {/* Для гостей */}
-      {!user && !loading && (
-        <div
-          className="pandora-card"
-          style={{
-            maxWidth: '650px',
-            marginBottom: '25px',
-            padding: '20px'
-          }}
-        >
-          <h3 style={{ marginTop: 0 }}>
-            Присоединяйтесь к Neovoid
-          </h3>
-
-          <p style={{ color: 'var(--text-muted)' }}>
-            Войдите, чтобы ставить лайки и публиковать записи.
-          </p>
-
-          <Link
-            href="/login"
-            className="pandora-button"
-            style={{
-              display: 'block',
-              textAlign: 'center',
-              textDecoration: 'none',
-              boxSizing: 'border-box'
-            }}
-          >
-            Войти
-          </Link>
-        </div>
-      )}
-
-      {/* Загрузка */}
-      {loading && (
-        <div
-          style={{
-            padding: '50px 20px',
-            color: 'var(--neon-blue)',
-            textAlign: 'center'
-          }}
-        >
-          Загрузка публикаций...
-        </div>
-      )}
-
-      {/* Пустая лента */}
-      {!loading && posts.length === 0 && !error && (
-        <div
-          className="pandora-card"
-          style={{
-            maxWidth: '650px',
-            textAlign: 'center',
-            padding: '35px 20px'
-          }}
-        >
-          <div style={{ fontSize: '35px', marginBottom: '15px' }}>
-            🌌
-          </div>
-
-          <h3 style={{ color: 'var(--neon-blue)' }}>
-            Пока здесь тихо
-          </h3>
-
-          <p
-            style={{
-              color: 'var(--text-muted)',
-              fontSize: '14px'
-            }}
-          >
-            Публичных публикаций пока нет.
-          </p>
-
-          {user && (
-            <Link
-              href="/profile"
-              className="pandora-link"
+          {!loading && (
+            <button
+              className="feed-refresh"
+              onClick={loadFeed}
             >
-              Создать первую публикацию
-            </Link>
+              <span>↻</span>
+              Обновить
+            </button>
           )}
         </div>
-      )}
 
-      {/* Публикации */}
-      <div
-        style={{
-          width: '100%',
-          maxWidth: '650px',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '18px'
-        }}
-      >
-        {!loading && posts.map(post => {
-          const author = profiles[post.user_id]
+        {loading && (
+          <div className="feed-loading glass-panel">
+            <div className="loading-spinner" />
+            <p>Загружаем публикации...</p>
+          </div>
+        )}
 
-          const postLikes = likes.filter(
-            like => like.post_id === post.id
-          )
+        {!loading && posts.length === 0 && !error && (
+          <div className="feed-empty glass-panel">
+            <div className="empty-orbit">
+              <span>✦</span>
+            </div>
 
-          const isLiked = postLikes.some(
-            like => like.user_id === user?.id
-          )
+            <h3>Пока здесь тихо</h3>
 
-          return (
-            <article
-              key={post.id}
-              className="pandora-card"
-              style={{
-                maxWidth: '650px',
-                padding: '20px'
-              }}
-            >
+            <p>
+              Публикаций пока нет. Возможно,
+              именно ваша станет первой.
+            </p>
 
-              {/* Автор */}
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '12px',
-                  marginBottom: '18px'
-                }}
+            {user && (
+              <Link href="/profile" className="glass-button primary">
+                Создать публикацию
+              </Link>
+            )}
+          </div>
+        )}
+
+        <div className="feed-list">
+          {!loading && posts.map(post => {
+            const author = profiles[post.user_id]
+
+            const postLikes = likes.filter(
+              like => like.post_id === post.id
+            )
+
+            const isLiked = postLikes.some(
+              like => like.user_id === user?.id
+            )
+
+            return (
+              <article
+                key={post.id}
+                className="feed-post glass-panel"
               >
-                <div
-                  style={{
-                    width: '44px',
-                    height: '44px',
-                    flexShrink: 0,
-                    borderRadius: '50%',
-                    background:
-                      'linear-gradient(45deg, var(--neon-blue), var(--neon-purple))',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    overflow: 'hidden',
-                    fontSize: '19px',
-                    color: '#fff',
-                    fontWeight: 700
-                  }}
-                >
-                  {author?.avatar_url ? (
-                    <img
-                      src={author.avatar_url}
-                      alt=""
-                      style={{
-                        width: '100%',
-                        height: '100%',
-                        objectFit: 'cover'
-                      }}
-                    />
-                  ) : (
-                    author?.display_name?.charAt(0).toUpperCase() || '?'
-                  )}
-                </div>
-
-                <div style={{ minWidth: 0, flex: 1 }}>
+                <div className="post-author">
                   <Link
                     href={
                       author?.username
                         ? `/user/${encodeURIComponent(author.username)}`
                         : '/profile'
                     }
-                    style={{
-                      color: 'var(--neon-blue)',
-                      textDecoration: 'none',
-                      fontWeight: 700,
-                      fontSize: '14px'
-                    }}
+                    className="post-avatar"
                   >
-                    {author?.display_name || 'Пользователь'}
+                    {author?.avatar_url ? (
+                      <img src={author.avatar_url} alt="" />
+                    ) : (
+                      author?.display_name?.charAt(0).toUpperCase() || '?'
+                    )}
                   </Link>
 
-                  <p
-                    style={{
-                      margin: '4px 0 0',
-                      color: 'var(--text-muted)',
-                      fontSize: '11px'
-                    }}
-                  >
-                    @{author?.username || 'user'}
-                  </p>
+                  <div className="post-author-info">
+                    <Link
+                      href={
+                        author?.username
+                          ? `/user/${encodeURIComponent(author.username)}`
+                          : '/profile'
+                      }
+                      className="post-author-name"
+                    >
+                      {author?.display_name || 'Пользователь'}
+                    </Link>
+
+                    <span className="post-author-username">
+                      @{author?.username || 'user'}
+                    </span>
+                  </div>
+
+                  <time className="post-date">
+                    {formatDate(post.created_at)}
+                  </time>
                 </div>
-
-                <span
-                  style={{
-                    fontSize: '11px',
-                    color: 'var(--text-muted)',
-                    textAlign: 'right'
-                  }}
-                >
-                  {formatDate(post.created_at)}
-                </span>
-              </div>
-
-              {/* Текст публикации */}
-              <Link
-                href={`/post/${post.id}`}
-                style={{
-                  color: 'inherit',
-                  textDecoration: 'none'
-                }}
-              >
-                <p
-                  style={{
-                    margin: '0 0 20px',
-                    color: 'var(--text-main)',
-                    fontSize: '14px',
-                    lineHeight: 1.7,
-                    whiteSpace: 'pre-wrap',
-                    overflowWrap: 'anywhere'
-                  }}
-                >
-                  {post.content}
-                </p>
-              </Link>
-
-              {/* Действия */}
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  borderTop: '1px solid var(--border-glow)',
-                  paddingTop: '14px'
-                }}
-              >
-                <button
-                  onClick={() => handleToggleLike(post.id)}
-                  disabled={!user || likeLoading === post.id}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '8px',
-                    padding: '8px 14px',
-                    borderRadius: '20px',
-                    border: '1px solid var(--border-glow)',
-                    background: isLiked
-                      ? 'rgba(255, 60, 100, 0.15)'
-                      : 'transparent',
-                    color: isLiked ? '#ff6688' : 'var(--text-muted)',
-                    cursor: user ? 'pointer' : 'not-allowed',
-                    opacity: !user ? 0.6 : 1,
-                    fontSize: '14px'
-                  }}
-                >
-                  {isLiked ? '❤️' : '🤍'}
-
-                  {postLikes.length}
-                </button>
 
                 <Link
                   href={`/post/${post.id}`}
-                  style={{
-                    color: 'var(--neon-blue)',
-                    textDecoration: 'none',
-                    fontSize: '13px',
-                    fontWeight: 600
-                  }}
+                  className="post-content-link"
                 >
-                  Открыть →
+                  <div className="post-content">
+                    {post.content}
+                  </div>
                 </Link>
-              </div>
-            </article>
-          )
-        })}
+
+                {post.media_url && (
+                  <Link
+                    href={`/post/${post.id}`}
+                    className="post-media"
+                  >
+                    {post.media_type === 'video' ? (
+                      <video
+                        src={post.media_url}
+                        controls
+                        preload="metadata"
+                      />
+                    ) : (
+                      <img
+                        src={post.media_url}
+                        alt="Медиа публикации"
+                        loading="lazy"
+                      />
+                    )}
+                  </Link>
+                )}
+
+                <div className="post-footer">
+                  <button
+                    onClick={() => handleToggleLike(post.id)}
+                    disabled={!user || likeLoading === post.id}
+                    className={`post-like ${isLiked ? 'liked' : ''}`}
+                  >
+                    <span>{isLiked ? '♥' : '♡'}</span>
+                    {postLikes.length}
+                  </button>
+
+                  <Link
+                    href={`/post/${post.id}`}
+                    className="post-open"
+                  >
+                    Открыть публикацию <span>→</span>
+                  </Link>
+                </div>
+              </article>
+            )
+          })}
+        </div>
+
+        {!loading && posts.length > 0 && (
+          <div className="feed-end">
+            <span />
+            Вы посмотрели последние публикации
+            <span />
+          </div>
+        )}
+
       </div>
-
-      {/* Обновить ленту */}
-      {!loading && (
-        <button
-          onClick={loadFeed}
-          className="pandora-button"
-          style={{
-            maxWidth: '200px',
-            marginTop: '25px'
-          }}
-        >
-          Обновить ленту
-        </button>
-      )}
-
     </main>
   )
 }
