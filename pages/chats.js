@@ -18,7 +18,16 @@ export default function Chats() {
 
   const router = useRouter()
   const messagesContainerRef = useRef(null)
+
+  // Refs нужны, чтобы Realtime всегда видел актуальные данные,
+  // но сам канал не пересоздавался при каждом изменении состояния.
+  const activeConversationRef = useRef(null)
+  const conversationsRef = useRef([])
+
   const targetUserId = router.query.user
+
+  activeConversationRef.current = activeConversation
+  conversationsRef.current = conversations
 
   const unreadTotal = Object.values(unreadByConversation).reduce(
     (total, count) => total + count,
@@ -156,8 +165,15 @@ export default function Chats() {
     )
 
     if (readError) {
-      console.error('Не удалось отметить сообщения прочитанными:', readError)
-      setError('Не удалось обновить статус прочтения: ' + readError.message)
+      console.error(
+        'Не удалось отметить сообщения прочитанными:',
+        readError
+      )
+
+      setError(
+        'Не удалось обновить статус прочтения: ' + readError.message
+      )
+
       return
     }
 
@@ -239,7 +255,9 @@ export default function Chats() {
         if (!isActive) return
 
         if (conversationsError) {
-          setError('Не удалось загрузить чаты: ' + conversationsError.message)
+          setError(
+            'Не удалось загрузить чаты: ' + conversationsError.message
+          )
           return
         }
 
@@ -267,7 +285,9 @@ export default function Chats() {
             if (!isActive) return
 
             if (conversationError) {
-              setError('Не удалось создать чат: ' + conversationError.message)
+              setError(
+                'Не удалось создать чат: ' + conversationError.message
+              )
               return
             }
 
@@ -308,7 +328,9 @@ export default function Chats() {
           if (!isActive) return
 
           if (profilesError) {
-            setError('Не удалось загрузить профили: ' + profilesError.message)
+            setError(
+              'Не удалось загрузить профили: ' + profilesError.message
+            )
           } else {
             ;(profilesData || []).forEach((profile) => {
               profilesMap[profile.id] = profile
@@ -319,6 +341,8 @@ export default function Chats() {
         setProfiles(profilesMap)
 
         await refreshUnread(currentUser, loadedConversations)
+
+        if (!isActive) return
 
         if (requestedUserId) {
           const conversation = loadedConversations.find(
@@ -357,10 +381,16 @@ export default function Chats() {
   // =========================================
 
   useEffect(() => {
-    if (!user) return
+    if (!user?.id) return
+
+    const currentUser = user
+
+    console.log('Realtime: подключаем канал для', currentUser.id)
 
     const channel = supabase
-      .channel(`user_chats_${user.id}`)
+      .channel(`user_chats_${currentUser.id}`)
+
+      // Новые сообщения и изменение статуса прочтения
       .on(
         'postgres_changes',
         {
@@ -369,14 +399,20 @@ export default function Chats() {
           table: 'messages',
         },
         async (payload) => {
-          const message = payload.new
+          console.log(
+            'Realtime message event:',
+            payload.eventType,
+            payload
+          )
+
+          const message = payload.new || payload.old
 
           if (!message?.id) return
 
           // Новое сообщение в открытом диалоге
           if (
             payload.eventType === 'INSERT' &&
-            activeConversation?.id === message.conversation_id
+            activeConversationRef.current?.id === message.conversation_id
           ) {
             setMessages((previous) => {
               if (previous.some((item) => item.id === message.id)) {
@@ -386,17 +422,26 @@ export default function Chats() {
               return [...previous, message]
             })
 
-            if (message.sender_id !== user.id) {
-              await markConversationRead(message.conversation_id, user)
+            // Если сообщение пришло от другого пользователя
+            if (message.sender_id !== currentUser.id) {
+              await markConversationRead(
+                message.conversation_id,
+                currentUser
+              )
             }
 
             scrollToBottom('smooth')
           }
 
           // Пересчитываем непрочитанные сообщения
-          await refreshUnread(user, conversations)
+          await refreshUnread(
+            currentUser,
+            conversationsRef.current
+          )
         }
       )
+
+      // Обновление списка диалогов
       .on(
         'postgres_changes',
         {
@@ -404,19 +449,38 @@ export default function Chats() {
           schema: 'public',
           table: 'conversations',
         },
-        async () => {
-          await refreshConversations(user)
+        async (payload) => {
+          console.log(
+            'Realtime conversation event:',
+            payload.eventType
+          )
+
+          await refreshConversations(currentUser)
         }
       )
-      .subscribe()
+
+      .subscribe((status, err) => {
+        console.log('Realtime status:', status)
+
+        if (err) {
+          console.error('Realtime error:', err)
+        }
+
+        if (status === 'CHANNEL_ERROR') {
+          console.error('Realtime channel error')
+        }
+
+        if (status === 'TIMED_OUT') {
+          console.error('Realtime connection timed out')
+        }
+      })
 
     return () => {
+      console.log('Realtime: отключаем канал')
       supabase.removeChannel(channel)
     }
   }, [
-    user,
-    activeConversation,
-    conversations,
+    user?.id,
     refreshUnread,
     refreshConversations,
     markConversationRead,
@@ -442,7 +506,9 @@ export default function Chats() {
       if (!isActive) return
 
       if (messagesError) {
-        setError('Не удалось загрузить сообщения: ' + messagesError.message)
+        setError(
+          'Не удалось загрузить сообщения: ' + messagesError.message
+        )
         return
       }
 
@@ -527,7 +593,10 @@ export default function Chats() {
 
       if (data) {
         setMessages((previous) => {
-          if (previous.some((item) => item.id === data.id)) return previous
+          if (previous.some((item) => item.id === data.id)) {
+            return previous
+          }
+
           return [...previous, data]
         })
       }
@@ -701,7 +770,6 @@ export default function Chats() {
       <main className="chat-window">
         {activeConversation ? (
           <>
-            {/* CHAT HEADER */}
             <header className="chat-header">
               <button
                 type="button"
@@ -734,7 +802,6 @@ export default function Chats() {
               </div>
             </header>
 
-            {/* MESSAGES SCROLL AREA */}
             <div
               className="messages-container"
               ref={messagesContainerRef}
@@ -776,7 +843,6 @@ export default function Chats() {
 
             {error && <div className="chat-error">{error}</div>}
 
-            {/* MESSAGE INPUT */}
             <form className="message-form" onSubmit={handleSendMessage}>
               <input
                 type="text"
@@ -807,10 +873,6 @@ export default function Chats() {
         )}
       </main>
 
-      {/* =====================================
-          STYLES
-      ===================================== */}
-
       <style jsx>{`
         .chat-layout {
           --chat-blue: #8299ed;
@@ -838,9 +900,7 @@ export default function Chats() {
           box-sizing: border-box;
         }
 
-        /* =====================================
-           CONVERSATION SIDEBAR
-        ===================================== */
+        /* CONVERSATION LIST */
 
         .conversation-list {
           position: relative;
@@ -1075,9 +1135,7 @@ export default function Chats() {
           line-height: 1.6;
         }
 
-        /* =====================================
-           CHAT WINDOW
-        ===================================== */
+        /* CHAT WINDOW */
 
         .chat-window {
           position: relative;
@@ -1116,9 +1174,7 @@ export default function Chats() {
           background: rgba(94,135,205,.045);
         }
 
-        /* =====================================
-           CHAT HEADER
-        ===================================== */
+        /* CHAT HEADER */
 
         .chat-header {
           position: relative;
@@ -1216,31 +1272,23 @@ export default function Chats() {
           cursor: pointer;
         }
 
-        /* =====================================
-           MESSAGES SCROLL CONTAINER
-        ===================================== */
+        /* MESSAGES SCROLL AREA */
 
         .messages-container {
           position: relative;
           z-index: 1;
-
           flex: 1 1 0%;
           min-width: 0;
           min-height: 0;
           width: 100%;
           height: 0;
-
           display: block;
-
           overflow-x: hidden;
           overflow-y: auto;
-
           padding: 24px clamp(16px, 4vw, 48px);
-
           overscroll-behavior-y: contain;
           -webkit-overflow-scrolling: touch;
           scrollbar-gutter: stable;
-
           scrollbar-width: thin;
           scrollbar-color: rgba(150,165,225,.35) transparent;
         }
@@ -1268,7 +1316,6 @@ export default function Chats() {
             opacity: 0;
             transform: translateY(5px);
           }
-
           to {
             opacity: 1;
             transform: translateY(0);
@@ -1367,9 +1414,7 @@ export default function Chats() {
           font-size: 11px;
         }
 
-        /* =====================================
-           MESSAGE INPUT
-        ===================================== */
+        /* MESSAGE INPUT */
 
         .message-form {
           position: relative;
@@ -1476,9 +1521,7 @@ export default function Chats() {
           overflow-wrap: anywhere;
         }
 
-        /* =====================================
-           EMPTY CHAT
-        ===================================== */
+        /* EMPTY CHAT */
 
         .empty-chat {
           flex: 1 1 0%;
@@ -1523,9 +1566,7 @@ export default function Chats() {
           line-height: 1.7;
         }
 
-        /* =====================================
-           SCROLLBARS
-        ===================================== */
+        /* SCROLLBARS */
 
         .conversation-items::-webkit-scrollbar,
         .messages-container::-webkit-scrollbar {
@@ -1557,9 +1598,7 @@ export default function Chats() {
           scrollbar-color: rgba(150,165,225,.35) transparent;
         }
 
-        /* =====================================
-           TABLET
-        ===================================== */
+        /* TABLET */
 
         @media (min-width: 701px) and (max-width: 1100px) {
           .conversation-list {
@@ -1578,9 +1617,7 @@ export default function Chats() {
           }
         }
 
-        /* =====================================
-           MOBILE
-        ===================================== */
+        /* MOBILE */
 
         @media (max-width: 700px) {
           .chat-layout {
@@ -1740,9 +1777,7 @@ export default function Chats() {
           }
         }
 
-        /* =====================================
-           REDUCED MOTION
-        ===================================== */
+        /* REDUCED MOTION */
 
         @media (prefers-reduced-motion: reduce) {
           .message-row {
