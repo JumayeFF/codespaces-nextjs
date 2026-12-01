@@ -1,3 +1,4 @@
+
 import { useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/router'
@@ -136,6 +137,7 @@ export default function Header({ isHovered }) {
 
   return (
     <header
+      className="app-header"
       style={{
         position: 'fixed',
         top: 0,

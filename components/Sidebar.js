@@ -1,3 +1,4 @@
+
 import { useState, useEffect } from 'react'
 import { supabase } from '../lib/supabase'
 import { useRouter } from 'next/router'
@@ -106,6 +107,7 @@ export default function Sidebar({ isHovered, setIsHovered }) {
     <div
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
+      className="app-sidebar"
       style={{
         position: 'fixed',
         left: 0,
@@ -333,6 +335,51 @@ export default function Sidebar({ isHovered, setIsHovered }) {
           </div>
         )}
       </div>
+
+      <nav className="mobile-bottom-nav" aria-label="Основная навигация">
+        <Link
+          href="/"
+          className={router.pathname === '/' ? 'mobile-nav-link active' : 'mobile-nav-link'}
+        >
+          <span>🌍</span>
+          <small>Лента</small>
+        </Link>
+
+        {isAuthenticated && (
+          <>
+            <Link
+              href="/chats"
+              className={router.pathname === '/chats' ? 'mobile-nav-link active' : 'mobile-nav-link'}
+            >
+              <span>💬</span>
+              <small>Чаты</small>
+            </Link>
+
+            <Link
+              href="/profile"
+              className={router.pathname === '/profile' ? 'mobile-nav-link active' : 'mobile-nav-link'}
+            >
+              <span>👤</span>
+              <small>Профиль</small>
+            </Link>
+
+            <Link
+              href="/settings"
+              className={router.pathname === '/settings' ? 'mobile-nav-link active' : 'mobile-nav-link'}
+            >
+              <span>⚙️</span>
+              <small>Настройки</small>
+            </Link>
+          </>
+        )}
+
+        {!isAuthenticated && (
+          <Link href="/login" className="mobile-nav-link">
+            <span>👤</span>
+            <small>Войти</small>
+          </Link>
+        )}
+      </nav>
     </div>
   )
 }

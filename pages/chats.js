@@ -1,3 +1,4 @@
+
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { supabase } from '../lib/supabase'
 import { useRouter } from 'next/router'
@@ -13,53 +14,44 @@ export default function Chats() {
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
   const [profiles, setProfiles] = useState({})
-  const [sidebarWidth, setSidebarWidth] = useState(300)
 
   const router = useRouter()
-  const messagesEndRef = useRef(null)
-  const { user: targetUserId } = router.query
+  const messagesContainerRef = useRef(null)
+  const targetUserId = router.query.user
 
-  const startResizing = (mouseDownEvent) => {
-    mouseDownEvent.preventDefault()
+  const scrollToBottom = useCallback((behavior = 'auto') => {
+    requestAnimationFrame(() => {
+      const container = messagesContainerRef.current
 
-    const startX = mouseDownEvent.clientX
-    const startWidth = sidebarWidth
-
-    const doDrag = (mouseMoveEvent) => {
-      const newWidth = startWidth + (mouseMoveEvent.clientX - startX)
-
-      if (newWidth >= 80 && newWidth <= 500) {
-        setSidebarWidth(newWidth)
+      if (container) {
+        container.scrollTo({
+          top: container.scrollHeight,
+          behavior,
+        })
       }
-    }
-
-    const stopDrag = () => {
-      document.removeEventListener('mousemove', doDrag)
-      document.removeEventListener('mouseup', stopDrag)
-    }
-
-    document.addEventListener('mousemove', doDrag)
-    document.addEventListener('mouseup', stopDrag)
-  }
-
-  const scrollToBottom = useCallback(() => {
-    setTimeout(() => {
-      messagesEndRef.current?.scrollIntoView({
-        behavior: 'smooth',
-      })
-    }, 100)
+    })
   }, [])
 
+  // Загрузка пользователя, чатов и профилей
   useEffect(() => {
+    if (!router.isReady) return
+
     let isActive = true
 
     const initChats = async () => {
+      setLoading(true)
+      setError('')
+      setActiveConversation(null)
+      setMessages([])
+
       try {
-        const { data: userData, error: userError } = await supabase.auth.getUser()
+        const { data: userData, error: userError } =
+          await supabase.auth.getUser()
 
         if (!isActive) return
 
         if (userError || !userData?.user) {
+          setError('Не удалось определить пользователя')
           router.replace('/login')
           return
         }
@@ -67,114 +59,153 @@ export default function Chats() {
         const currentUser = userData.user
         setUser(currentUser)
 
-        const { data: conversationsData, error: conversationsError } =
-          await supabase
-            .from('conversations')
-            .select('*')
-            .or(
-              `participant_one.eq.${currentUser.id},participant_two.eq.${currentUser.id}`
-            )
-            .order('updated_at', { ascending: false })
+        const requestedUserId = Array.isArray(targetUserId)
+          ? targetUserId[0]
+          : targetUserId
+
+        if (requestedUserId) {
+          const uuidRegex =
+            /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+          if (!uuidRegex.test(requestedUserId)) {
+            setError('Некорректный ID пользователя')
+            return
+          }
+
+          if (requestedUserId === currentUser.id) {
+            setError('Нельзя начать чат с самим собой')
+            return
+          }
+        }
+
+        const {
+          data: conversationsData,
+          error: conversationsError,
+        } = await supabase
+          .from('conversations')
+          .select('*')
+          .or(
+            `participant_one.eq.${currentUser.id},participant_two.eq.${currentUser.id}`
+          )
+          .order('updated_at', { ascending: false })
 
         if (!isActive) return
 
         if (conversationsError) {
-          setError('Не удалось загрузить чаты: ' + conversationsError.message)
-          setLoading(false)
+          setError(
+            'Не удалось загрузить чаты: ' +
+            conversationsError.message
+          )
           return
         }
 
         const loadedConversations = conversationsData || []
         setConversations(loadedConversations)
 
-        const participantIds = loadedConversations.map((conversation) =>
-          conversation.participant_one === currentUser.id
-            ? conversation.participant_two
-            : conversation.participant_one
+        const participantIds = loadedConversations.map(
+          (conversation) =>
+            conversation.participant_one === currentUser.id
+              ? conversation.participant_two
+              : conversation.participant_one
         )
 
         const uniqueParticipantIds = [...new Set(participantIds)]
+        const profilesMap = {}
 
         if (uniqueParticipantIds.length > 0) {
-          const { data: profilesData, error: profilesError } = await supabase
-            .from('profiles')
-            .select('id, display_name, username')
-            .in('id', uniqueParticipantIds)
+          const { data: profilesData, error: profilesError } =
+            await supabase
+              .from('profiles')
+              .select('id, display_name, username')
+              .in('id', uniqueParticipantIds)
 
           if (!isActive) return
 
-          if (!profilesError && profilesData) {
-            const profilesMap = {}
-
-            profilesData.forEach((profile) => {
+          if (profilesError) {
+            setError(
+              'Не удалось загрузить профили: ' +
+              profilesError.message
+            )
+          } else {
+            ;(profilesData || []).forEach((profile) => {
               profilesMap[profile.id] = profile
             })
-
-            setProfiles(profilesMap)
           }
         }
 
-        if (targetUserId) {
-          const existingConversation = loadedConversations.find(
-            (conversation) =>
-              (conversation.participant_one === currentUser.id &&
-                conversation.participant_two === targetUserId) ||
-              (conversation.participant_two === currentUser.id &&
-                conversation.participant_one === targetUserId)
+        // Если пользователь пришёл со страницы профиля
+        if (requestedUserId) {
+          let conversation = loadedConversations.find(
+            (item) =>
+              (item.participant_one === currentUser.id &&
+                item.participant_two === requestedUserId) ||
+              (item.participant_two === currentUser.id &&
+                item.participant_one === requestedUserId)
           )
 
-          if (existingConversation) {
-            setActiveConversation(existingConversation)
-          } else {
-            const { data: conversationData, error: conversationError } =
-              await supabase.rpc('get_or_create_conversation', {
-                p_user_a_id: currentUser.id,
-                p_user_b_id: targetUserId,
-              })
+          if (!conversation) {
+            const {
+              data: conversationData,
+              error: conversationError,
+            } = await supabase.rpc('get_or_create_conversation', {
+              p_user_a_id: currentUser.id,
+              p_user_b_id: requestedUserId,
+            })
 
             if (!isActive) return
 
-            if (conversationError || !conversationData) {
+            if (conversationError) {
               setError(
                 'Не удалось создать чат: ' +
-                  (conversationError?.message || 'Попробуйте позже')
+                conversationError.message
               )
-            } else {
-              const newConversation = Array.isArray(conversationData)
-                ? conversationData[0]
-                : conversationData
+              return
+            }
 
-              setConversations((previousConversations) => [
-                newConversation,
-                ...previousConversations,
-              ])
+            conversation = Array.isArray(conversationData)
+              ? conversationData[0]
+              : conversationData
 
-              setActiveConversation(newConversation)
+            if (!conversation?.id) {
+              setError('Не удалось получить данные диалога')
+              return
+            }
 
-              const { data: targetProfile } = await supabase
-                .from('profiles')
-                .select('id, display_name, username')
-                .eq('id', targetUserId)
-                .maybeSingle()
-
-              if (!isActive) return
-
-              if (targetProfile) {
-                setProfiles((previousProfiles) => ({
-                  ...previousProfiles,
-                  [targetUserId]: targetProfile,
-                }))
+            setConversations((previous) => {
+              if (previous.some((item) => item.id === conversation.id)) {
+                return previous
               }
+
+              return [conversation, ...previous]
+            })
+          }
+
+          if (!profilesMap[requestedUserId]) {
+            const { data: targetProfile } = await supabase
+              .from('profiles')
+              .select('id, display_name, username')
+              .eq('id', requestedUserId)
+              .maybeSingle()
+
+            if (!isActive) return
+
+            if (targetProfile) {
+              profilesMap[requestedUserId] = targetProfile
             }
           }
-        } else if (loadedConversations.length > 0) {
-          setActiveConversation(loadedConversations[0])
+
+          setProfiles(profilesMap)
+          setActiveConversation(conversation)
+        } else {
+          setProfiles(profilesMap)
+          // Не открываем первый чат автоматически.
+          // Сначала пользователь видит список диалогов.
         }
       } catch (unexpectedError) {
         if (isActive) {
           setError(
             'Неожиданная ошибка: ' +
-              (unexpectedError?.message || 'Попробуйте позже')
+            (unexpectedError?.message || 'Попробуйте позже')
           )
         }
       } finally {
@@ -187,15 +218,16 @@ export default function Chats() {
     return () => {
       isActive = false
     }
-  }, [targetUserId, router])
+  }, [router.isReady, targetUserId])
 
+  // Загрузка сообщений и подключение Realtime
   useEffect(() => {
     if (!activeConversation || !user) return
 
     let isActive = true
 
     const fetchMessages = async () => {
-      const { data, error } = await supabase
+      const { data, error: messagesError } = await supabase
         .from('messages')
         .select('*')
         .eq('conversation_id', activeConversation.id)
@@ -203,13 +235,19 @@ export default function Chats() {
 
       if (!isActive) return
 
-      if (error) {
-        setError('Не удалось загрузить сообщения: ' + error.message)
+      if (messagesError) {
+        setError(
+          'Не удалось загрузить сообщения: ' +
+          messagesError.message
+        )
         return
       }
 
       setMessages(data || [])
-      scrollToBottom()
+
+      requestAnimationFrame(() => {
+        scrollToBottom('auto')
+      })
     }
 
     fetchMessages()
@@ -225,19 +263,15 @@ export default function Chats() {
           filter: `conversation_id=eq.${activeConversation.id}`,
         },
         (payload) => {
-          setMessages((previousMessages) => {
-            const alreadyExists = previousMessages.some(
-              (message) => message.id === payload.new.id
-            )
-
-            if (alreadyExists) {
-              return previousMessages
+          setMessages((previous) => {
+            if (previous.some((item) => item.id === payload.new.id)) {
+              return previous
             }
 
-            return [...previousMessages, payload.new]
+            return [...previous, payload.new]
           })
 
-          scrollToBottom()
+          scrollToBottom('smooth')
         }
       )
       .subscribe()
@@ -248,12 +282,45 @@ export default function Chats() {
     }
   }, [activeConversation, user, scrollToBottom])
 
+  // Прокрутка вниз после изменения списка сообщений
+  useEffect(() => {
+    scrollToBottom('auto')
+  }, [messages, scrollToBottom])
+
+  // Открыть диалог
+  const openConversation = (conversation) => {
+    setError('')
+    setMessages([])
+    setNewMessage('')
+    setActiveConversation(conversation)
+  }
+
+  // Вернуться к списку чатов
+  const backToChats = () => {
+    setActiveConversation(null)
+    setMessages([])
+    setNewMessage('')
+    setError('')
+
+    if (router.query.user) {
+      router.replace('/chats', undefined, { shallow: true })
+    }
+  }
+
+  // Отправить сообщение
   const handleSendMessage = async (event) => {
     event.preventDefault()
 
     const messageText = newMessage.trim()
 
-    if (!messageText || !activeConversation || !user || sending) return
+    if (
+      !messageText ||
+      !activeConversation ||
+      !user ||
+      sending
+    ) {
+      return
+    }
 
     setSending(true)
     setError('')
@@ -274,14 +341,31 @@ export default function Chats() {
 
       setNewMessage('')
 
-      await supabase
-        .from('conversations')
-        .update({ updated_at: new Date().toISOString() })
-        .eq('id', activeConversation.id)
+      const refreshedAt = new Date().toISOString()
+
+      setConversations((previous) =>
+        previous
+          .map((conversation) =>
+            conversation.id === activeConversation.id
+              ? { ...conversation, updated_at: refreshedAt }
+              : conversation
+          )
+          .sort(
+            (a, b) =>
+              new Date(b.updated_at).getTime() -
+              new Date(a.updated_at).getTime()
+          )
+      )
+
+      setActiveConversation((previous) =>
+        previous?.id === activeConversation.id
+          ? { ...previous, updated_at: refreshedAt }
+          : previous
+      )
     } catch (unexpectedError) {
       setError(
         'Неожиданная ошибка: ' +
-          (unexpectedError?.message || 'Попробуйте позже')
+        (unexpectedError?.message || 'Попробуйте позже')
       )
     } finally {
       setSending(false)
@@ -290,398 +374,567 @@ export default function Chats() {
 
   if (loading) {
     return (
-      <div
-        style={{
-          color: 'var(--neon-blue)',
-          textAlign: 'center',
-          marginTop: '20vh',
-        }}
-      >
+      <div className="chat-loading">
         Загрузка чатов...
+
+        <style jsx>{`
+          .chat-loading {
+            color: var(--neon-blue);
+            text-align: center;
+            margin-top: 20vh;
+          }
+        `}</style>
       </div>
     )
   }
 
+  const getOtherUserId = (conversation) =>
+    conversation.participant_one === user?.id
+      ? conversation.participant_two
+      : conversation.participant_one
+
+  const activeOtherId = activeConversation
+    ? getOtherUserId(activeConversation)
+    : null
+
+  const activeProfile = activeOtherId
+    ? profiles[activeOtherId]
+    : null
+
   return (
     <div
-      style={{
-        height: 'calc(100vh - 60px)',
-        display: 'flex',
-        background: 'var(--bg-deep)',
-        overflow: 'hidden',
-      }}
+      className={`chat-layout ${
+        activeConversation ? 'chat-is-open' : 'chat-list-open'
+      }`}
     >
-      <div
-        style={{
-          width: `${sidebarWidth}px`,
-          minWidth: '80px',
-          maxWidth: '500px',
-          borderRight: '1px solid var(--border-glow)',
-          display: 'flex',
-          flexDirection: 'column',
-          background: 'rgba(20, 15, 35, 0.5)',
-          transition: 'width 0.1s ease',
-        }}
-      >
-        <div
-          style={{
-            padding: '20px',
-            borderBottom: '1px solid var(--border-glow)',
-            display: 'flex',
-            justifyContent: 'center',
-          }}
-        >
-          {sidebarWidth > 100 ? (
-            <h2
-              style={{
-                margin: 0,
-                fontSize: '18px',
-                color: 'var(--neon-blue)',
-              }}
-            >
-              Чаты
-            </h2>
-          ) : (
-            <span style={{ fontSize: '18px' }}>💬</span>
-          )}
+      {/* СПИСОК ДИАЛОГОВ */}
+      <aside className="conversation-list">
+        <div className="list-heading">
+          <h2>Чаты</h2>
         </div>
 
-        <div
-          style={{
-            flex: 1,
-            overflowY: 'auto',
-            overflowX: 'hidden',
-          }}
-        >
+        <div className="conversation-items">
           {conversations.length === 0 ? (
-            <p
-              style={{
-                textAlign: 'center',
-                color: 'var(--text-muted)',
-                marginTop: '20px',
-              }}
-            >
-              Нет чатов
-            </p>
+            <p className="empty-list">Нет чатов</p>
           ) : (
             conversations.map((conversation) => {
-              const otherId =
-                conversation.participant_one === user.id
-                  ? conversation.participant_two
-                  : conversation.participant_one
-
-              const otherProfile = profiles[otherId]
-              const isActive = activeConversation?.id === conversation.id
+              const otherId = getOtherUserId(conversation)
+              const profile = profiles[otherId]
+              const isActive =
+                activeConversation?.id === conversation.id
 
               return (
-                <div
+                <button
+                  type="button"
                   key={conversation.id}
-                  onClick={() => setActiveConversation(conversation)}
-                  style={{
-                    padding:
-                      sidebarWidth > 100 ? '15px 20px' : '15px 10px',
-                    cursor: 'pointer',
-                    background: isActive
-                      ? 'rgba(138, 43, 226, 0.2)'
-                      : 'transparent',
-                    borderLeft: isActive
-                      ? '3px solid var(--neon-purple)'
-                      : '3px solid transparent',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent:
-                      sidebarWidth > 100 ? 'flex-start' : 'center',
-                    gap: '10px',
-                    transition: 'background 0.2s',
-                  }}
+                  className={`conversation-item ${
+                    isActive ? 'selected' : ''
+                  }`}
+                  onClick={() => openConversation(conversation)}
                 >
-                  <div
-                    style={{
-                      width: '40px',
-                      height: '40px',
-                      borderRadius: '50%',
-                      background:
-                        'linear-gradient(45deg, var(--neon-blue), var(--neon-purple))',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      color: 'white',
-                      fontWeight: 'bold',
-                      flexShrink: 0,
-                      marginLeft: '10px',
-                    }}
-                  >
-                    {otherProfile?.display_name?.charAt(0).toUpperCase() ||
-                      '?'}
+                  <div className="user-avatar">
+                    {profile?.display_name?.charAt(0).toUpperCase() || '?'}
                   </div>
 
-                  {sidebarWidth > 100 && (
-                    <div
-                      style={{
-                        overflow: 'hidden',
-                        textAlign: 'left',
-                        flex: 1,
-                      }}
-                    >
-                      <p
-                        style={{
-                          margin: 0,
-                          color: 'var(--text-main)',
-                          fontWeight: 600,
-                          whiteSpace: 'nowrap',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                        }}
-                      >
-                        {otherProfile?.display_name || 'Пользователь'}
-                      </p>
+                  <div className="conversation-info">
+                    <p className="conversation-name">
+                      {profile?.display_name || 'Пользователь'}
+                    </p>
 
-                      <p
-                        style={{
-                          margin: 0,
-                          fontSize: '12px',
-                          color: 'var(--text-muted)',
-                          whiteSpace: 'nowrap',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                        }}
-                      >
-                        {otherProfile?.username
-                          ? `@${otherProfile.username}`
-                          : ''}
-                      </p>
-                    </div>
-                  )}
-                </div>
+                    <p className="conversation-username">
+                      {profile?.username
+                        ? `@${profile.username}`
+                        : ''}
+                    </p>
+                  </div>
+                </button>
               )
             })
           )}
         </div>
-      </div>
+      </aside>
 
-      <div
-        onMouseDown={startResizing}
-        style={{
-          width: '5px',
-          cursor: 'col-resize',
-          background: 'rgba(255,255,255,0.05)',
-          transition: 'background 0.2s',
-          zIndex: 10,
-        }}
-        onMouseEnter={(event) => {
-          event.currentTarget.style.background = 'var(--neon-blue)'
-        }}
-        onMouseLeave={(event) => {
-          event.currentTarget.style.background =
-            'rgba(255,255,255,0.05)'
-        }}
-      />
-
-      <div
-        style={{
-          flex: 1,
-          display: 'flex',
-          flexDirection: 'column',
-        }}
-      >
+      {/* ОКНО ПЕРЕПИСКИ */}
+      <main className="chat-window">
         {activeConversation ? (
           <>
-            <div
-              style={{
-                padding: '20px',
-                borderBottom: '1px solid var(--border-glow)',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '15px',
-                background: 'rgba(20, 15, 35, 0.5)',
-              }}
-            >
-              {(() => {
-                const otherId =
-                  activeConversation.participant_one === user.id
-                    ? activeConversation.participant_two
-                    : activeConversation.participant_one
-
-                const otherProfile = profiles[otherId]
-
-                return (
-                  <>
-                    <div
-                      style={{
-                        width: '40px',
-                        height: '40px',
-                        borderRadius: '50%',
-                        background:
-                          'linear-gradient(45deg, var(--neon-blue), var(--neon-purple))',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        color: 'white',
-                        fontWeight: 'bold',
-                      }}
-                    >
-                      {otherProfile?.display_name?.charAt(0).toUpperCase() ||
-                        '?'}
-                    </div>
-
-                    <div>
-                      <h3
-                        style={{
-                          margin: 0,
-                          color: 'var(--text-main)',
-                        }}
-                      >
-                        {otherProfile?.display_name || 'Пользователь'}
-                      </h3>
-
-                      {otherProfile?.username && (
-                        <Link
-                          href={`/user/${encodeURIComponent(
-                            otherProfile.username
-                          )}`}
-                          style={{
-                            color: 'var(--neon-blue)',
-                            fontSize: '12px',
-                            textDecoration: 'none',
-                          }}
-                        >
-                          Посмотреть профиль
-                        </Link>
-                      )}
-                    </div>
-                  </>
-                )
-              })()}
-            </div>
-
-            <div
-              style={{
-                flex: 1,
-                overflowY: 'auto',
-                padding: '20px',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '10px',
-              }}
-            >
-              {messages.map((message) => {
-                const isMine = message.sender_id === user.id
-
-                return (
-                  <div
-                    key={message.id}
-                    style={{
-                      alignSelf: isMine ? 'flex-end' : 'flex-start',
-                      maxWidth: '70%',
-                    }}
-                  >
-                    <div
-                      style={{
-                        background: isMine
-                          ? 'linear-gradient(90deg, var(--neon-purple) 0%, var(--neon-blue) 100%)'
-                          : 'var(--bg-card)',
-                        padding: '10px 15px',
-                        borderRadius: '15px',
-                        borderBottomRightRadius: isMine ? '2px' : '15px',
-                        borderBottomLeftRadius: isMine ? '15px' : '2px',
-                        color: isMine ? '#fff' : 'var(--text-main)',
-                        border: isMine
-                          ? 'none'
-                          : '1px solid var(--border-glow)',
-                      }}
-                    >
-                      {message.content}
-                    </div>
-
-                    <p
-                      style={{
-                        margin: '3px 0 0 0',
-                        fontSize: '10px',
-                        color: 'var(--text-muted)',
-                        textAlign: isMine ? 'right' : 'left',
-                      }}
-                    >
-                      {new Date(message.created_at).toLocaleTimeString([], {
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })}
-                    </p>
-                  </div>
-                )
-              })}
-
-              <div ref={messagesEndRef} />
-            </div>
-
-            <form
-              onSubmit={handleSendMessage}
-              style={{
-                padding: '20px',
-                borderTop: '1px solid var(--border-glow)',
-                background: 'rgba(20, 15, 35, 0.8)',
-              }}
-            >
-              {error && (
-                <div
-                  style={{
-                    marginBottom: '10px',
-                    padding: '10px',
-                    borderRadius: '8px',
-                    background: 'rgba(255, 77, 77, 0.1)',
-                    color: '#ff4d4d',
-                    border: '1px solid #ff4d4d',
-                  }}
-                >
-                  {error}
-                </div>
-              )}
-
-              <div
-                style={{
-                  display: 'flex',
-                  gap: '10px',
-                }}
+            {/* ШАПКА ЧАТА */}
+            <header className="chat-header">
+              <button
+                type="button"
+                className="back-button"
+                onClick={backToChats}
+                aria-label="Назад к чатам"
               >
-                <input
-                  type="text"
-                  value={newMessage}
-                  onChange={(event) => setNewMessage(event.target.value)}
-                  placeholder="Напишите сообщение..."
-                  className="pandora-input"
-                  style={{
-                    margin: 0,
-                  }}
-                />
+                ←
+              </button>
 
-                <button
-                  type="submit"
-                  disabled={sending}
-                  className="pandora-button"
-                  style={{
-                    width: 'auto',
-                    padding: '0 25px',
-                    margin: 0,
-                  }}
-                >
-                  {sending ? '...' : 'Отправить'}
-                </button>
+              <div className="user-avatar header-avatar">
+                {activeProfile?.display_name?.charAt(0).toUpperCase() || '?'}
               </div>
+
+              <div className="header-user-info">
+                <h3>
+                  {activeProfile?.display_name || 'Пользователь'}
+                </h3>
+
+                {activeProfile?.username && (
+                  <Link
+                    href={`/user/${encodeURIComponent(
+                      activeProfile.username
+                    )}`}
+                  >
+                    Посмотреть профиль
+                  </Link>
+                )}
+              </div>
+            </header>
+
+            {/* СООБЩЕНИЯ */}
+            <div
+              className="messages-container"
+              ref={messagesContainerRef}
+            >
+              <div className="messages-list">
+                {messages.map((message) => {
+                  const isMine = message.sender_id === user.id
+
+                  return (
+                    <div
+                      key={message.id}
+                      className={`message-row ${
+                        isMine ? 'my-message' : 'their-message'
+                      }`}
+                    >
+                      <div className="message-bubble">
+                        {message.content}
+                      </div>
+
+                      <span className="message-time">
+                        {new Date(message.created_at).toLocaleTimeString(
+                          [],
+                          {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          }
+                        )}
+                      </span>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+
+            {/* ОШИБКА */}
+            {error && (
+              <div className="chat-error">
+                {error}
+              </div>
+            )}
+
+            {/* ПОЛЕ ВВОДА */}
+            <form
+              className="message-form"
+              onSubmit={handleSendMessage}
+            >
+              <input
+                type="text"
+                value={newMessage}
+                onChange={(event) => setNewMessage(event.target.value)}
+                placeholder="Напишите сообщение..."
+                className="pandora-input"
+                autoComplete="off"
+              />
+
+              <button
+                type="submit"
+                disabled={sending || !newMessage.trim()}
+                className="pandora-button send-button"
+              >
+                {sending ? '...' : 'Отправить'}
+              </button>
             </form>
           </>
         ) : (
-          <div
-            style={{
-              flex: 1,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: 'var(--text-muted)',
-            }}
-          >
-            Выберите чат или начните новый
+          <div className="empty-chat">
+            {error || 'Выберите чат'}
           </div>
         )}
-      </div>
+      </main>
+
+      <style jsx>{`
+        .chat-layout {
+          height: calc(100dvh - 60px);
+          min-height: 0;
+          width: 100%;
+          display: flex;
+          overflow: hidden;
+          background: var(--bg-deep);
+        }
+
+        .conversation-list {
+          width: 300px;
+          min-width: 260px;
+          flex-shrink: 0;
+          display: flex;
+          flex-direction: column;
+          border-right: 1px solid var(--border-glow);
+          background: rgba(20, 15, 35, 0.5);
+          min-height: 0;
+        }
+
+        .list-heading {
+          padding: 20px;
+          border-bottom: 1px solid var(--border-glow);
+          text-align: center;
+          flex-shrink: 0;
+        }
+
+        .list-heading h2 {
+          margin: 0;
+          font-size: 18px;
+          color: var(--neon-blue);
+        }
+
+        .conversation-items {
+          flex: 1;
+          min-height: 0;
+          overflow-y: auto;
+          overflow-x: hidden;
+        }
+
+        .empty-list {
+          text-align: center;
+          color: var(--text-muted);
+          margin-top: 25px;
+        }
+
+        .conversation-item {
+          width: 100%;
+          padding: 15px 20px;
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          text-align: left;
+          border: 0;
+          border-left: 3px solid transparent;
+          background: transparent;
+          cursor: pointer;
+          color: var(--text-main);
+        }
+
+        .conversation-item:hover,
+        .conversation-item.selected {
+          background: rgba(138, 43, 226, 0.2);
+        }
+
+        .conversation-item.selected {
+          border-left-color: var(--neon-purple);
+        }
+
+        .user-avatar {
+          width: 42px;
+          height: 42px;
+          min-width: 42px;
+          border-radius: 50%;
+          background: linear-gradient(
+            45deg,
+            var(--neon-blue),
+            var(--neon-purple)
+          );
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          color: white;
+          font-weight: bold;
+        }
+
+        .conversation-info {
+          flex: 1;
+          min-width: 0;
+        }
+
+        .conversation-name,
+        .conversation-username {
+          margin: 0;
+          overflow: hidden;
+          white-space: nowrap;
+          text-overflow: ellipsis;
+        }
+
+        .conversation-name {
+          font-weight: 600;
+          color: var(--text-main);
+        }
+
+        .conversation-username {
+          font-size: 12px;
+          color: var(--text-muted);
+        }
+
+        .chat-window {
+          flex: 1;
+          min-width: 0;
+          min-height: 0;
+          display: flex;
+          flex-direction: column;
+          overflow: hidden;
+        }
+
+        .empty-chat {
+          flex: 1;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          color: var(--text-muted);
+          text-align: center;
+          padding: 20px;
+        }
+
+        .chat-header {
+          min-height: 76px;
+          flex-shrink: 0;
+          padding: 12px 20px;
+          border-bottom: 1px solid var(--border-glow);
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          background: rgba(20, 15, 35, 0.5);
+        }
+
+        .back-button {
+          display: none;
+          border: 0;
+          background: transparent;
+          color: var(--neon-blue);
+          font-size: 28px;
+          cursor: pointer;
+          padding: 4px 10px 4px 0;
+        }
+
+        .header-user-info {
+          min-width: 0;
+        }
+
+        .header-user-info h3 {
+          margin: 0;
+          color: var(--text-main);
+          font-size: 16px;
+        }
+
+        .header-user-info a {
+          color: var(--neon-blue);
+          font-size: 12px;
+          text-decoration: none;
+        }
+
+        /* Область сообщений */
+        .messages-container {
+          flex: 1;
+          min-height: 0;
+          display: flex;
+          flex-direction: column;
+          overflow-y: auto;
+          overflow-x: hidden;
+          padding: 20px;
+          overscroll-behavior: contain;
+          -webkit-overflow-scrolling: touch;
+        }
+
+        /*
+          margin-top: auto прижимает короткий список сообщений
+          к низу. Когда сообщений становится много, список
+          растёт вверх и появляется обычная прокрутка.
+        */
+        .messages-list {
+          margin-top: auto;
+          display: flex;
+          flex-direction: column;
+          gap: 10px;
+          width: 100%;
+        }
+
+        .message-row {
+          display: flex;
+          flex-direction: column;
+          max-width: min(75%, 600px);
+          flex-shrink: 0;
+        }
+
+        .my-message {
+          align-self: flex-end;
+          align-items: flex-end;
+        }
+
+        .their-message {
+          align-self: flex-start;
+          align-items: flex-start;
+        }
+
+        .message-bubble {
+          padding: 10px 15px;
+          border-radius: 15px;
+          overflow-wrap: anywhere;
+          color: var(--text-main);
+          background: var(--bg-card);
+          border: 1px solid var(--border-glow);
+        }
+
+        .my-message .message-bubble {
+          color: white;
+          border: none;
+          background: linear-gradient(
+            90deg,
+            var(--neon-purple),
+            var(--neon-blue)
+          );
+          border-bottom-right-radius: 2px;
+        }
+
+        .their-message .message-bubble {
+          border-bottom-left-radius: 2px;
+        }
+
+        .message-time {
+          margin-top: 3px;
+          font-size: 10px;
+          color: var(--text-muted);
+        }
+
+        /* Поле ввода всегда остаётся внизу окна */
+        .message-form {
+          flex-shrink: 0;
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          padding: 15px 20px;
+          padding-bottom: max(15px, env(safe-area-inset-bottom));
+          border-top: 1px solid var(--border-glow);
+          background: rgba(20, 15, 35, 0.95);
+          position: relative;
+          z-index: 2;
+        }
+
+        .message-form input {
+          flex: 1;
+          min-width: 0;
+          margin: 0;
+        }
+
+        .send-button {
+          width: auto;
+          flex-shrink: 0;
+          padding: 0 24px;
+          margin: 0;
+        }
+
+        .chat-error {
+          flex-shrink: 0;
+          margin: 8px 15px;
+          padding: 10px;
+          border-radius: 8px;
+          color: #ff4d4d;
+          background: rgba(255, 77, 77, 0.1);
+          border: 1px solid #ff4d4d;
+          overflow-wrap: anywhere;
+        }
+
+        /* МОБИЛЬНАЯ ВЕРСИЯ */
+        @media (max-width: 700px) {
+          .chat-layout {
+            /*
+              60px — верхняя панель сайта.
+              60px — нижняя навигация сайта.
+            */
+            height: calc(
+              100dvh - 120px - env(safe-area-inset-bottom)
+            );
+            width: 100%;
+            position: relative;
+            overflow: hidden;
+          }
+
+          /* Список чатов скрыт, пока открыт диалог */
+          .conversation-list {
+            display: none;
+            width: 100%;
+            min-width: 0;
+            max-width: none;
+            height: 100%;
+            border-right: 0;
+          }
+
+          /* На экране списка показываем только список */
+          .chat-layout.chat-list-open .conversation-list {
+            display: flex;
+          }
+
+          .chat-layout.chat-list-open .chat-window {
+            display: none;
+          }
+
+          /* При открытом диалоге список полностью скрываем */
+          .chat-layout.chat-is-open .conversation-list {
+            display: none !important;
+          }
+
+          .chat-layout.chat-is-open .chat-window {
+            display: flex;
+            width: 100%;
+            min-width: 0;
+            height: 100%;
+          }
+
+          .list-heading {
+            padding: 16px;
+          }
+
+          .chat-header {
+            min-height: 65px;
+            padding: 10px 14px;
+            gap: 10px;
+          }
+
+          .back-button {
+            display: block;
+          }
+
+          .header-avatar {
+            width: 38px;
+            height: 38px;
+            min-width: 38px;
+          }
+
+          .messages-container {
+            flex: 1;
+            min-height: 0;
+            padding: 12px;
+          }
+
+          .message-row {
+            max-width: 85%;
+          }
+
+          .message-form {
+            padding: 10px;
+            padding-bottom: max(
+              10px,
+              env(safe-area-inset-bottom)
+            );
+            gap: 7px;
+          }
+
+          .message-form input {
+            font-size: 14px;
+          }
+
+          .send-button {
+            padding: 0 13px;
+            font-size: 12px;
+            min-height: 42px;
+          }
+        }
+      `}</style>
     </div>
   )
 }
