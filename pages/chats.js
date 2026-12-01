@@ -16,6 +16,7 @@ export default function Chats() {
   const [profiles, setProfiles] = useState({})
   const [unreadByConversation, setUnreadByConversation] = useState({})
   const [latestMessages, setLatestMessages] = useState({})
+  const [currentTime, setCurrentTime] = useState(Date.now())
 
   const [keyboardOpen, setKeyboardOpen] = useState(false)
   const [viewportData, setViewportData] = useState({
@@ -442,7 +443,7 @@ export default function Chats() {
           const { data: profilesData, error: profilesError } =
             await supabase
               .from('profiles')
-              .select('id, display_name, username')
+              .select('id, display_name, username, last_seen')
               .in('id', uniqueParticipantIds)
 
           if (!isActive) return
@@ -501,6 +502,72 @@ export default function Chats() {
     refreshUnread,
     refreshLatestMessages,
   ])
+
+  // =========================================
+  // REFRESH ACTIVE PROFILE LAST SEEN
+  // =========================================
+
+  const activeOtherId = activeConversation
+    ? (
+        activeConversation.participant_one === user?.id
+          ? activeConversation.participant_two
+          : activeConversation.participant_one
+      )
+    : null
+
+  useEffect(() => {
+    if (!activeOtherId) return
+
+    let isActive = true
+
+    const refreshActiveProfile = async () => {
+      const { data, error: profileError } = await supabase
+        .from('profiles')
+        .select('id, display_name, username, last_seen')
+        .eq('id', activeOtherId)
+        .maybeSingle()
+
+      if (!isActive) return
+
+      if (profileError) {
+        console.error('Last seen refresh error:', profileError.message)
+        return
+      }
+
+      if (data) {
+        setProfiles((previous) => ({
+          ...previous,
+          [data.id]: {
+            ...previous[data.id],
+            ...data,
+          },
+        }))
+      }
+    }
+
+    refreshActiveProfile()
+
+    const interval = setInterval(() => {
+      refreshActiveProfile()
+    }, 30000)
+
+    return () => {
+      isActive = false
+      clearInterval(interval)
+    }
+  }, [activeOtherId])
+
+  // =========================================
+  // UPDATE DISPLAY CLOCK
+  // =========================================
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setCurrentTime(Date.now())
+    }, 30000)
+
+    return () => clearInterval(interval)
+  }, [])
 
   // =========================================
   // SUPABASE REALTIME
@@ -821,9 +888,51 @@ export default function Chats() {
     })
   }
 
-  const activeOtherId = activeConversation
-    ? getOtherUserId(activeConversation)
-    : null
+  const formatLastSeen = (timestamp) => {
+    if (!timestamp) {
+      return 'давно не был(а) в сети'
+    }
+
+    const date = new Date(timestamp)
+
+    if (Number.isNaN(date.getTime())) {
+      return 'давно не был(а) в сети'
+    }
+
+    const now = new Date(currentTime)
+    const difference = now.getTime() - date.getTime()
+
+    // Активность за последние 2 минуты
+    if (difference >= 0 && difference < 2 * 60 * 1000) {
+      return 'В сети'
+    }
+
+    const time = date.toLocaleTimeString([], {
+      hour: '2-digit',
+      minute: '2-digit',
+    })
+
+    if (date.toDateString() === now.toDateString()) {
+      return `был(а) в сети в ${time}`
+    }
+
+    const yesterday = new Date(now)
+    yesterday.setDate(yesterday.getDate() - 1)
+
+    if (date.toDateString() === yesterday.toDateString()) {
+      return `был(а) в сети вчера в ${time}`
+    }
+
+    const dateText = date.toLocaleDateString([], {
+      day: '2-digit',
+      month: '2-digit',
+      year: date.getFullYear() !== now.getFullYear()
+        ? 'numeric'
+        : undefined,
+    })
+
+    return `был(а) в сети ${dateText} в ${time}`
+  }
 
   const activeProfile = activeOtherId
     ? profiles[activeOtherId]
@@ -984,11 +1093,22 @@ export default function Chats() {
                 </div>
 
                 <div className="header-user-info">
-                  <span>
+                  <span className="header-display-name">
                     {activeProfile?.display_name ||
                       activeProfile?.username ||
                       'Пользователь'}
                   </span>
+
+                  <small
+                    className={`header-last-seen ${
+                      activeProfile?.last_seen &&
+                      currentTime - new Date(activeProfile.last_seen).getTime() < 2 * 60 * 1000
+                        ? 'is-online'
+                        : ''
+                    }`}
+                  >
+                    {formatLastSeen(activeProfile?.last_seen)}
+                  </small>
                 </div>
               </Link>
             </header>
@@ -1405,49 +1525,71 @@ export default function Chats() {
           background: linear-gradient(90deg, transparent, rgba(255,255,255,.13), transparent);
         }
 
-       .header-profile-link {
-  display: flex !important;
-  flex-direction: row !important;
-  align-items: center !important;
-  justify-content: flex-start !important;
-  gap: 12px;
-  flex: 1;
-  min-width: 0;
-  color: inherit;
-  text-decoration: none;
-}
+        .header-profile-link {
+          display: flex !important;
+          flex-direction: row !important;
+          flex-wrap: nowrap !important;
+          align-items: center !important;
+          justify-content: flex-start !important;
+          gap: 12px !important;
+          flex: 1 1 auto !important;
+          min-width: 0 !important;
+          color: inherit;
+          text-decoration: none;
+        }
 
-.header-avatar {
-  display: flex;
-  flex: 0 0 43px;
-  width: 43px;
-  height: 43px;
-  min-width: 43px;
-  border-radius: 14px;
-}
+        .header-avatar {
+          display: flex;
+          flex: 0 0 43px !important;
+          width: 43px !important;
+          height: 43px !important;
+          min-width: 43px !important;
+          border-radius: 14px;
+        }
 
-.header-user-info {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  min-width: 0;
-  overflow: hidden;
-}
+        .header-user-info {
+          display: flex !important;
+          flex-direction: column !important;
+          flex: 1 1 auto !important;
+          align-items: flex-start !important;
+          justify-content: center !important;
+          gap: 4px;
+          min-width: 0 !important;
+          overflow: hidden;
+        }
 
-.header-user-info span {
-  display: block;
-  width: 100%;
-  overflow: hidden;
-  color: var(--text-main);
-  font-size: 14px;
-  font-weight: 700;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+        .header-display-name {
+          display: block;
+          width: 100%;
+          overflow: hidden;
+          color: var(--text-main);
+          font-size: 14px;
+          font-weight: 700;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
 
-.header-profile-link:hover .header-user-info span {
-  color: #b4c3ff;
-}
+        .header-last-seen {
+          display: block;
+          width: 100%;
+          overflow: hidden;
+          color: var(--text-muted);
+          font-size: 10px;
+          font-weight: 500;
+          line-height: 1.3;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+          opacity: .85;
+        }
+
+        .header-last-seen.is-online {
+          color: #83d6ae;
+          opacity: 1;
+        }
+
+        .header-profile-link:hover .header-display-name {
+          color: #b4c3ff;
+        }
 
         .back-button {
           display: none;
@@ -1890,14 +2032,19 @@ export default function Chats() {
           }
 
           .header-avatar {
-            width: 39px;
-            height: 39px;
-            min-width: 39px;
+            width: 39px !important;
+            height: 39px !important;
+            min-width: 39px !important;
+            flex-basis: 39px !important;
             border-radius: 13px;
           }
 
-          .header-user-info span {
+          .header-display-name {
             font-size: 13px;
+          }
+
+          .header-last-seen {
+            font-size: 9px;
           }
 
           .messages-container {
