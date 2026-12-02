@@ -24,7 +24,6 @@ export default function Chats() {
     offsetTop: 0,
   })
 
-  // Изменение ширины списка чатов на ПК
   const [sidebarWidth, setSidebarWidth] = useState(320)
   const [isResizing, setIsResizing] = useState(false)
 
@@ -232,7 +231,6 @@ export default function Chats() {
         keyboardVisible
       )
 
-      // При изменении высоты экрана сохраняем последние сообщения видимыми
       if (keyboardVisible) {
         scrollToBottom('auto')
       }
@@ -839,8 +837,12 @@ export default function Chats() {
   const handleSendMessage = async (event) => {
     event.preventDefault()
 
+    const isMobile = window.matchMedia('(max-width: 700px)').matches
+
     const inputWasFocused =
       document.activeElement === messageInputRef.current
+
+    const shouldKeepKeyboardOpen = isMobile && inputWasFocused
 
     const messageText = newMessage.trim()
 
@@ -908,11 +910,14 @@ export default function Chats() {
 
       scrollToBottom('smooth')
 
-      // На телефоне оставляем клавиатуру открытой после отправки
-      if (inputWasFocused) {
+      // Сохраняем фокус и открытую клавиатуру на телефоне
+      if (shouldKeepKeyboardOpen) {
         requestAnimationFrame(() => {
           messageInputRef.current?.focus({ preventScroll: true })
-          scrollToBottom('auto')
+
+          requestAnimationFrame(() => {
+            scrollToBottom('auto')
+          })
         })
       }
     } catch (unexpectedError) {
@@ -922,20 +927,6 @@ export default function Chats() {
       )
     } finally {
       setSending(false)
-    }
-  }
-
-  // =========================================
-  // MESSAGE INPUT KEYBOARD
-  // =========================================
-
-  const handleMessageKeyDown = (event) => {
-    if (event.key === 'Enter' && !event.shiftKey) {
-      event.preventDefault()
-
-      if (!sending && newMessage.trim()) {
-        event.currentTarget.form?.requestSubmit()
-      }
     }
   }
 
@@ -1080,7 +1071,6 @@ export default function Chats() {
           : {}),
       }}
     >
-      {/* CONVERSATION LIST */}
       <aside
         className={`conversation-list ${
           sidebarWidth <= 90 ? 'sidebar-collapsed' : ''
@@ -1159,7 +1149,6 @@ export default function Chats() {
         </div>
       </aside>
 
-      {/* RESIZER — DESKTOP ONLY */}
       <div
         className="sidebar-resizer"
         onMouseDown={startResize}
@@ -1170,7 +1159,6 @@ export default function Chats() {
         <div className="resizer-line" />
       </div>
 
-      {/* CHAT WINDOW */}
       <main className="chat-window">
         {activeConversation ? (
           <>
@@ -1276,17 +1264,21 @@ export default function Chats() {
                 rows={1}
                 value={newMessage}
                 onChange={(event) => setNewMessage(event.target.value)}
-                onKeyDown={handleMessageKeyDown}
                 placeholder="Напишите сообщение..."
                 className="message-input"
                 autoComplete="off"
-                enterKeyHint="send"
+                enterKeyHint="enter"
               />
 
               <button
                 type="submit"
                 disabled={sending || !newMessage.trim()}
                 className="pandora-button send-button"
+                onPointerDown={(event) => {
+                  // Не переводим фокус с textarea на кнопку.
+                  // Клавиатура телефона должна остаться открытой.
+                  event.preventDefault()
+                }}
               >
                 {sending ? '...' : 'Отправить'}
               </button>
@@ -1330,8 +1322,6 @@ export default function Chats() {
           box-sizing: border-box;
         }
 
-        /* CONVERSATION LIST */
-
         .conversation-list {
           position: relative;
           z-index: 2;
@@ -1360,8 +1350,6 @@ export default function Chats() {
           background: linear-gradient(to bottom, rgba(151,167,255,.18), transparent 45%, rgba(160,130,220,.12));
           pointer-events: none;
         }
-
-        /* RESIZER */
 
         .sidebar-resizer {
           position: relative;
@@ -1606,8 +1594,6 @@ export default function Chats() {
           line-height: 1.6;
         }
 
-        /* COLLAPSED SIDEBAR */
-
         .conversation-list.sidebar-collapsed .list-heading {
           justify-content: center;
           padding: 12px 5px;
@@ -1661,8 +1647,6 @@ export default function Chats() {
           margin-bottom: 0;
         }
 
-        /* CHAT WINDOW */
-
         .chat-window {
           position: relative;
           isolation: isolate;
@@ -1699,8 +1683,6 @@ export default function Chats() {
           left: 10%;
           background: rgba(94,135,205,.045);
         }
-
-        /* CHAT HEADER */
 
         .chat-header {
           position: relative;
@@ -1856,8 +1838,6 @@ export default function Chats() {
           cursor: pointer;
         }
 
-        /* MESSAGES */
-
         .messages-container {
           position: relative;
           z-index: 1;
@@ -1998,8 +1978,6 @@ export default function Chats() {
           font-size: 11px;
         }
 
-        /* MESSAGE INPUT */
-
         .message-form {
           position: relative;
           z-index: 4;
@@ -2117,8 +2095,6 @@ export default function Chats() {
           overflow-wrap: anywhere;
         }
 
-        /* EMPTY CHAT */
-
         .empty-chat {
           flex: 1 1 0%;
           min-height: 0;
@@ -2162,8 +2138,6 @@ export default function Chats() {
           line-height: 1.7;
         }
 
-        /* SCROLLBARS */
-
         .conversation-items::-webkit-scrollbar,
         .messages-container::-webkit-scrollbar {
           width: 6px;
@@ -2194,8 +2168,6 @@ export default function Chats() {
           scrollbar-color: rgba(150,165,225,.35) transparent;
         }
 
-        /* TABLET */
-
         @media (min-width: 701px) and (max-width: 1100px) {
           .conversation-list {
             width: 280px;
@@ -2217,8 +2189,6 @@ export default function Chats() {
             padding-left: 18px;
           }
         }
-
-        /* MOBILE */
 
         @media (max-width: 700px) {
           .chat-layout {
@@ -2368,8 +2338,6 @@ export default function Chats() {
             font-size: 16px;
           }
 
-          /* CHAT WHEN MOBILE KEYBOARD IS OPEN */
-
           .chat-layout.keyboard-open {
             position: fixed;
             top: calc(var(--chat-visual-offset-top, 0px) + 60px);
@@ -2418,8 +2386,6 @@ export default function Chats() {
             max-width: 90%;
           }
         }
-
-        /* REDUCED MOTION */
 
         @media (prefers-reduced-motion: reduce) {
           .message-row {
