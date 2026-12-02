@@ -4,23 +4,42 @@ import { supabase } from '../lib/supabase'
 import { useRouter } from 'next/router'
 import Link from 'next/link'
 
-// =========================================
-// CHAT ICON
-// =========================================
+const HomeIcon = () => (
+  <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M3 10.5L12 3l9 7.5" />
+    <path d="M5.5 9.5V20h13V9.5" />
+    <path d="M9 20v-6h6v6" />
+  </svg>
+)
 
 const ChatIcon = () => (
-  <svg
-    width="23"
-    height="23"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="1.7"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-  >
+  <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
     <rect x="3" y="4" width="18" height="14" rx="4" />
     <path d="M8 18v3l4-3" />
+  </svg>
+)
+
+const PostsIcon = () => (
+  <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+    <rect x="4" y="3" width="16" height="18" rx="3" />
+    <path d="M8 8h8" />
+    <path d="M8 12h8" />
+    <path d="M8 16h5" />
+  </svg>
+)
+
+const SubscriptionsIcon = () => (
+  <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M12 3l8 9-8 9-8-9 8-9z" />
+    <path d="M12 8v8" />
+    <path d="M8 12h8" />
+  </svg>
+)
+
+const ProfileIcon = () => (
+  <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+    <circle cx="12" cy="8" r="3.5" />
+    <path d="M5 20c.5-3.5 3.2-5.5 7-5.5s6.5 2 7 5.5" />
   </svg>
 )
 
@@ -58,13 +77,13 @@ export default function Sidebar({ isHovered, setIsHovered }) {
       if (!isActive) return
 
       if (profileResult.error) {
-        console.error('Ошибка загрузки профиля:', profileResult.error)
+        console.error('Profile error:', profileResult.error)
       } else {
         setProfile(profileResult.data)
       }
 
       if (walletResult.error) {
-        console.error('Ошибка загрузки кошелька:', walletResult.error)
+        console.error('Wallet error:', walletResult.error)
       } else {
         setWallet(walletResult.data)
       }
@@ -76,7 +95,7 @@ export default function Sidebar({ isHovered, setIsHovered }) {
       if (!isActive) return
 
       if (error) {
-        console.error('Ошибка проверки сессии:', error)
+        console.error('Session error:', error)
         setIsAuthenticated(false)
         setCurrentUserId(null)
         return
@@ -100,27 +119,27 @@ export default function Sidebar({ isHovered, setIsHovered }) {
 
     checkUser()
 
-    const { data: authListener } =
-      supabase.auth.onAuthStateChange(async (event, session) => {
-        if (!isActive) return
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange(async (_event, session) => {
+      if (!isActive) return
 
-        if (session) {
-          setIsAuthenticated(true)
-          setCurrentUserId(session.user.id)
-
-          await loadUserData(session.user.id)
-        } else {
-          setIsAuthenticated(false)
-          setCurrentUserId(null)
-          setProfile(null)
-          setWallet(null)
-          setUnreadCount(0)
-        }
-      })
+      if (session) {
+        setIsAuthenticated(true)
+        setCurrentUserId(session.user.id)
+        await loadUserData(session.user.id)
+      } else {
+        setIsAuthenticated(false)
+        setCurrentUserId(null)
+        setProfile(null)
+        setWallet(null)
+        setUnreadCount(0)
+      }
+    })
 
     return () => {
       isActive = false
-      authListener.subscription.unsubscribe()
+      subscription.unsubscribe()
     }
   }, [])
 
@@ -146,18 +165,17 @@ export default function Sidebar({ isHovered, setIsHovered }) {
       if (!isActive) return
 
       if (error) {
-        console.error('Ошибка загрузки непрочитанных сообщений:', error)
+        console.error('Unread messages error:', error)
         return
       }
 
       const total = count || 0
-
       setUnreadCount(total)
 
       try {
         localStorage.setItem('neovoid-unread-count', String(total))
       } catch (error) {
-        console.error('Ошибка сохранения счетчика:', error)
+        console.error(error)
       }
     }
 
@@ -168,7 +186,7 @@ export default function Sidebar({ isHovered, setIsHovered }) {
         setUnreadCount(Math.max(0, Number(savedCount) || 0))
       }
     } catch (error) {
-      console.error('Ошибка чтения счетчика:', error)
+      console.error(error)
     }
 
     loadUnreadCount()
@@ -182,24 +200,18 @@ export default function Sidebar({ isHovered, setIsHovered }) {
           schema: 'public',
           table: 'messages',
         },
-        () => {
-          loadUnreadCount()
-        }
+        loadUnreadCount
       )
       .subscribe()
 
     const handleUnreadUpdate = (event) => {
-      const count = Math.max(
-        0,
-        Number(event.detail?.count) || 0
-      )
-
+      const count = Math.max(0, Number(event.detail?.count) || 0)
       setUnreadCount(count)
 
       try {
         localStorage.setItem('neovoid-unread-count', String(count))
       } catch (error) {
-        console.error('Ошибка сохранения счетчика:', error)
+        console.error(error)
       }
     }
 
@@ -229,11 +241,11 @@ export default function Sidebar({ isHovered, setIsHovered }) {
   }
 
   const navigation = [
-    { href: '/', icon: '⌂', label: 'Главная' },
+    { href: '/', icon: <HomeIcon />, label: 'Главная' },
     { href: '/chats', icon: <ChatIcon />, label: 'Чаты' },
-    { href: '/subscriptions', icon: '◈', label: 'Подписки' },
-    { href: '/my-posts', icon: '▤', label: 'Мои посты' },
-    { href: '/profile', icon: '◉', label: 'Профиль' },
+    { href: '/subscriptions', icon: <SubscriptionsIcon />, label: 'Подписки' },
+    { href: '/my-posts', icon: <PostsIcon />, label: 'Мои посты' },
+    { href: '/profile', icon: <ProfileIcon />, label: 'Профиль' },
   ]
 
   const isActive = (href) => {
@@ -245,42 +257,11 @@ export default function Sidebar({ isHovered, setIsHovered }) {
     )
   }
 
-  const textStyle = {
-    opacity: isHovered ? 1 : 0,
-    width: isHovered ? 'auto' : 0,
-    overflow: 'hidden',
-    whiteSpace: 'nowrap',
-    transition: 'opacity 0.3s ease, width 0.3s ease',
-    display: 'inline-block',
-  }
-
-  const badgeStyle = {
-    position: 'absolute',
-    top: '-5px',
-    right: '-7px',
-    minWidth: '17px',
-    height: '17px',
-    padding: '0 4px',
-    borderRadius: '20px',
-    background: 'linear-gradient(135deg, #7775ff, #b36bff)',
-    color: '#fff',
-    fontSize: '10px',
-    fontWeight: 800,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    lineHeight: 1,
-    border: '2px solid rgba(15, 15, 30, 0.95)',
-    boxShadow: '0 2px 10px rgba(140, 100, 255, 0.35)',
-    pointerEvents: 'none',
-    zIndex: 5,
-  }
-
   const renderBadge = () => {
     if (!unreadCount) return null
 
     return (
-      <span style={badgeStyle}>
+      <span className="sidebar-unread-badge">
         {unreadCount > 99 ? '99+' : unreadCount}
       </span>
     )
@@ -295,214 +276,90 @@ export default function Sidebar({ isHovered, setIsHovered }) {
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
       className="app-sidebar"
-      style={{
-        position: 'fixed',
-        left: 0,
-        top: 0,
-        bottom: 0,
-        zIndex: 50,
-        display: 'flex',
-      }}
     >
-      {/* DESKTOP SIDEBAR */}
       <div
-        style={{
-          width: isHovered ? '250px' : '80px',
-          background: 'var(--bg-card)',
-          backdropFilter: 'blur(10px)',
-          borderRight: '1px solid var(--border-glow)',
-          display: 'flex',
-          flexDirection: 'column',
-          padding: '20px 10px',
-          transition: 'width 0.3s ease',
-          overflow: 'hidden',
-        }}
+        className={`sidebar-panel ${isHovered ? 'expanded' : 'collapsed'}`}
       >
         {/* PROFILE */}
+
         <Link
           href={isAuthenticated ? '/profile' : '/login'}
-          style={{
-            textDecoration: 'none',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '12px',
-            marginBottom: '30px',
-            padding: '10px',
-            borderRadius: '12px',
-            background: 'rgba(255,255,255,0.05)',
-          }}
+          className={`sidebar-profile ${isHovered ? 'expanded' : 'collapsed'}`}
         >
           <div
-            style={{
-              width: '45px',
-              height: '45px',
-              borderRadius: '50%',
-              background: 'linear-gradient(45deg, var(--neon-blue), var(--neon-purple))',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontSize: '20px',
-              color: 'white',
-              flexShrink: 0,
-            }}
+            className={`sidebar-profile-avatar ${
+              isHovered ? 'expanded' : 'collapsed'
+            }`}
           >
             {isAuthenticated
               ? profile?.display_name?.charAt(0).toUpperCase() || '?'
               : '👤'}
           </div>
 
-          <div style={textStyle}>
-            <p
-              style={{
-                margin: 0,
-                fontWeight: 'bold',
-                color: 'var(--text-main)',
-              }}
-            >
-              {isAuthenticated
-                ? profile?.display_name || 'Профиль'
-                : 'Войти'}
-            </p>
+          {isHovered && (
+            <div className="sidebar-profile-info">
+              <p className="sidebar-profile-name">
+                {isAuthenticated
+                  ? profile?.display_name || 'Профиль'
+                  : 'Войти'}
+              </p>
 
-            <p
-              style={{
-                margin: 0,
-                fontSize: '12px',
-                color: 'var(--text-muted)',
-              }}
-            >
-              {profile?.username ? `@${profile.username}` : ''}
-            </p>
-          </div>
+              <p className="sidebar-profile-username">
+                {profile?.username ? `@${profile.username}` : ''}
+              </p>
+            </div>
+          )}
         </Link>
 
         {/* NAVIGATION */}
-        <nav
-          style={{
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '8px',
-            flexGrow: 1,
-            width: '100%',
-          }}
-        >
-          {navigation.map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={`sidebar-link ${isActive(item.href) ? 'active' : ''}`}
-              style={{
-                display: 'grid',
-                gridTemplateColumns: isHovered
-                  ? '25px minmax(0, 1fr) auto'
-                  : '1fr',
-                alignItems: 'center',
-                justifyItems: isHovered ? 'start' : 'center',
-                width: '100%',
-                height: '44px',
-                minHeight: '44px',
-                maxHeight: '44px',
-                boxSizing: 'border-box',
-                padding: isHovered ? '0 10px' : '0',
-                border: '1px solid rgba(150, 140, 255, 0.13)',
-                borderRadius: '12px',
-                background: isActive(item.href)
-                  ? 'linear-gradient(110deg, rgba(91, 112, 255, 0.20), rgba(160, 100, 255, 0.16))'
-                  : 'rgba(255,255,255,0.025)',
-                boxShadow: isActive(item.href)
-                  ? '0 0 16px rgba(120, 100, 255, 0.10), inset 0 0 12px rgba(130, 110, 255, 0.06)'
-                  : 'none',
-                color: isActive(item.href)
-                  ? '#c5c0ff'
-                  : 'var(--text-muted)',
-                textDecoration: 'none',
-                transition: 'all 0.25s ease',
-              }}
-            >
-              {/* ICON */}
-              <span
-                style={{
-                  position: 'relative',
-                  fontSize: '22px',
-                  width: '25px',
-                  height: '25px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  justifySelf: 'center',
-                  flexShrink: 0,
-                }}
+
+        <nav className="sidebar-navigation">
+          {navigation.map((item) => {
+            const active = isActive(item.href)
+
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={`sidebar-link ${
+                  active ? 'active' : ''
+                } ${isHovered ? 'expanded' : 'collapsed'}`}
               >
-                {item.icon}
-
-                {item.href === '/chats' && renderBadge()}
-              </span>
-
-              {/* LABEL */}
-              {isHovered && (
-                <span
-                  style={{
-                    whiteSpace: 'nowrap',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    justifySelf: 'start',
-                    color: 'inherit',
-                  }}
-                >
-                  {item.label}
+                <span className="sidebar-link-icon">
+                  {item.icon}
+                  {item.href === '/chats' && renderBadge()}
                 </span>
-              )}
 
-              {/* UNREAD COUNT */}
-              {isHovered && item.href === '/chats' && unreadCount > 0 && (
-                <span
-                  style={{
-                    marginLeft: 'auto',
-                    minWidth: '20px',
-                    padding: '3px 6px',
-                    borderRadius: '20px',
-                    background: 'rgba(150, 110, 255, 0.2)',
-                    color: '#c4a5ff',
-                    fontSize: '11px',
-                    fontWeight: 800,
-                    textAlign: 'center',
-                  }}
-                >
-                  {unreadCount > 99 ? '99+' : unreadCount}
-                </span>
-              )}
-            </Link>
-          ))}
+                {isHovered && (
+                  <span className="sidebar-link-label">
+                    {item.label}
+                  </span>
+                )}
+
+                {isHovered &&
+                  item.href === '/chats' &&
+                  unreadCount > 0 && (
+                    <span className="sidebar-unread-count">
+                      {unreadCount > 99 ? '99+' : unreadCount}
+                    </span>
+                  )}
+              </Link>
+            )
+          })}
         </nav>
 
         {/* WALLET */}
+
         {isAuthenticated && (
-          <div
-            style={{
-              borderTop: '1px solid var(--border-glow)',
-              paddingTop: '20px',
-            }}
-          >
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: isHovered ? 'space-between' : 'center',
-                fontSize: '14px',
-                whiteSpace: 'nowrap',
-              }}
-            >
+          <div className="sidebar-wallet">
+            <div className="sidebar-wallet-content">
               {isHovered && (
-                <span style={{ color: 'var(--text-muted)' }}>
+                <span className="sidebar-wallet-label">
                   Баланс:
                 </span>
               )}
 
-              <span
-                style={{
-                  color: 'var(--neon-blue)',
-                  fontWeight: 'bold',
-                }}
-              >
+              <span className="sidebar-wallet-balance">
                 {wallet?.balance ?? 0} {isHovered ? 'TMT' : ''}
               </span>
             </div>
@@ -510,46 +367,28 @@ export default function Sidebar({ isHovered, setIsHovered }) {
         )}
       </div>
 
-      {/* MOBILE BOTTOM NAVIGATION */}
-      <nav
-        className="mobile-bottom-nav"
-        aria-label="Основная навигация"
-      >
-        {navigation.map((item) => (
-          <Link
-            key={item.href}
-            href={item.href}
-            className={`mobile-nav-link ${isActive(item.href) ? 'active' : ''}`}
-          >
-            <span style={{ position: 'relative' }}>
-              {item.icon}
+      {/* MOBILE NAVIGATION */}
 
-              {item.href === '/chats' && renderBadge()}
-            </span>
+      <nav className="mobile-bottom-nav" aria-label="Основная навигация">
+        {navigation.map((item) => {
+          const active = isActive(item.href)
 
-            <small>{item.label}</small>
-          </Link>
-        ))}
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              className={`mobile-nav-link ${active ? 'active' : ''}`}
+            >
+              <span className="mobile-nav-icon">
+                {item.icon}
+                {item.href === '/chats' && renderBadge()}
+              </span>
+
+              <small>{item.label}</small>
+            </Link>
+          )
+        })}
       </nav>
-
-      {/* HOVER EFFECTS */}
-      <style jsx global>{`
-        .sidebar-link:hover {
-          border-color: rgba(145, 130, 255, 0.42) !important;
-          background: rgba(120, 110, 255, 0.10) !important;
-          color: #d5d0ff !important;
-          box-shadow: 0 0 15px rgba(120, 100, 255, 0.10) !important;
-          transform: translateX(2px);
-        }
-
-        .sidebar-link.active {
-          border-color: rgba(145, 130, 255, 0.42) !important;
-        }
-
-        .mobile-nav-link.active {
-          color: #b8aaff;
-        }
-      `}</style>
     </div>
   )
 }

@@ -1,0 +1,6 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="256" height="256" viewBox="0 0 256 256" version="1.1">
+  <g id="icon-symbol" transform="translate(17 43.766) scale(0.5248)"><path id="icon-gateway-disc" fill="#25194F" fill-rule="evenodd" d="     M312.5 0     C241 0 168 38 109.5 81.5     C58 119.8 0 179.5 0 244.5     C0 252.5 1.6 260.2 4.6 267.5     L129 231.1 24.7 284.3     C41.6 313.3 78.3 321 108.5 321     C117 321 126.2 320.4 135 319.3     L266.4 170.8 348.1 135.5     C370.2 112.9 393 85.8 393 53.5     C393 15.8 351.4 0 312.5 0 Z     M240.5 106     C257.1 106 278.5 111.3 278.5 130     C278.5 151.5 251.6 172.5 229.9 185.5     C206.6 199.5 177.3 210 150.5 210     C132.4 210 112 204.1 112 185.5     C112 164.6 135.4 145.6 155.5 133.1     C179.4 118.2 210.3 106 240.5 106 Z"/>
+  <path id="icon-signal-slice" fill="#8761ED" d="     M134 319.3     L265.5 170.5 423 105.4     C387.5 218.5 247 304 134 319.3 Z"/>
+</g>
+</svg>

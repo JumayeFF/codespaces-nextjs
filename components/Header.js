@@ -6,6 +6,7 @@ import { supabase } from '../lib/supabase'
 
 export default function Header({ isHovered }) {
   const router = useRouter()
+
   const [searchQuery, setSearchQuery] = useState('')
   const [searchResults, setSearchResults] = useState([])
   const [isSearching, setIsSearching] = useState(false)
@@ -13,6 +14,36 @@ export default function Header({ isHovered }) {
   const [searchError, setSearchError] = useState('')
   const searchAbortControllerRef = useRef(null)
 
+  const [theme, setTheme] = useState('dark')
+  const isLight = theme === 'light'
+
+  // Отслеживание темы
+  useEffect(() => {
+    const updateTheme = () => {
+      const currentTheme =
+        document.documentElement.getAttribute('data-theme') || 'dark'
+
+      setTheme(currentTheme)
+    }
+
+    updateTheme()
+
+    window.addEventListener('neovoid-theme-change', updateTheme)
+
+    const observer = new MutationObserver(updateTheme)
+
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme'],
+    })
+
+    return () => {
+      window.removeEventListener('neovoid-theme-change', updateTheme)
+      observer.disconnect()
+    }
+  }, [])
+
+  // Получение пользователя
   useEffect(() => {
     let isActive = true
 
@@ -40,6 +71,7 @@ export default function Header({ isHovered }) {
     }
   }, [])
 
+  // Автоматический поиск
   useEffect(() => {
     const trimmedQuery = searchQuery.trim()
 
@@ -72,6 +104,7 @@ export default function Header({ isHovered }) {
       .replace(/_/g, '\\_')
   }
 
+  // Поиск пользователей
   const handleSearch = async (query) => {
     const trimmedQuery = query.trim()
 
@@ -108,9 +141,7 @@ export default function Header({ isHovered }) {
 
       const { data, error } = await supabaseQuery
 
-      if (abortController.signal.aborted) {
-        return
-      }
+      if (abortController.signal.aborted) return
 
       if (error) {
         setSearchError('Ошибка поиска: ' + error.message)
@@ -135,119 +166,46 @@ export default function Header({ isHovered }) {
     return null
   }
 
+  const logoSrc = isLight
+    ? '/Neovoid/03_Orbit/Logo_On_Light.svg'
+    : '/Neovoid/03_Orbit/Logo_On_Dark.svg'
+
   return (
     <header
       className="app-header"
       style={{
-        position: 'fixed',
-        top: 0,
         left: isHovered ? '250px' : '80px',
-        right: 0,
-        height: '60px',
-        background: 'rgba(10, 10, 20, 0.8)',
-        backdropFilter: 'blur(10px)',
-        borderBottom: '1px solid var(--border-glow)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        padding: '0 30px',
-        zIndex: 40,
-        transition: 'left 0.3s ease',
       }}
     >
-      <Link
-        href="/"
-        style={{
-          textDecoration: 'none',
-          display: 'flex',
-          alignItems: 'center',
-          gap: '10px',
-        }}
-      >
-        <h1
-          style={{
-            margin: 0,
-            fontSize: '22px',
-            fontWeight: 700,
-            fontFamily: 'sans-serif',
-            color: 'white',
-            letterSpacing: '-0.5px',
-          }}
-        >
-          neovoid
-        </h1>
+      <Link href="/" className="header-logo-link">
+        <img
+          src={logoSrc}
+          alt="Neovoid"
+          className="header-logo"
+        />
       </Link>
 
-      <div
-        style={{
-          position: 'relative',
-          width: '300px',
-          marginLeft: 'auto',
-          marginRight: '20px',
-        }}
-      >
+      <div className="header-search">
         <input
           type="text"
           placeholder="Поиск людей..."
           value={searchQuery}
           onChange={(event) => setSearchQuery(event.target.value)}
-          className="pandora-input"
-          style={{
-            padding: '8px 15px',
-            fontSize: '14px',
-            height: '40px',
-            margin: 0,
-          }}
+          className="pandora-input header-search-input"
         />
 
         {searchQuery.trim().length >= 2 && (
-          <div
-            style={{
-              position: 'absolute',
-              top: '45px',
-              left: 0,
-              right: 0,
-              background: 'var(--bg-card)',
-              border: '1px solid var(--neon-blue)',
-              borderRadius: '10px',
-              boxShadow: '0 5px 15px rgba(0,0,0,0.5)',
-              zIndex: 100,
-              maxHeight: '300px',
-              overflowY: 'auto',
-              backdropFilter: 'blur(10px)',
-            }}
-          >
+          <div className="header-search-dropdown">
             {isSearching ? (
-              <p
-                style={{
-                  padding: '10px',
-                  color: 'var(--text-muted)',
-                  margin: 0,
-                  textAlign: 'center',
-                }}
-              >
+              <p className="header-search-message">
                 Поиск...
               </p>
             ) : searchError ? (
-              <p
-                style={{
-                  padding: '10px',
-                  color: '#ff4d4d',
-                  margin: 0,
-                  textAlign: 'center',
-                }}
-              >
+              <p className="header-search-message header-search-error">
                 {searchError}
               </p>
             ) : searchResults.length === 0 ? (
-              <p
-                style={{
-                  padding: '10px',
-                  color: 'var(--text-muted)',
-                  margin: 0,
-                  textAlign: 'center',
-                }}
-              >
+              <p className="header-search-message">
                 Никого не найдено
               </p>
             ) : (
@@ -255,71 +213,28 @@ export default function Header({ isHovered }) {
                 <Link
                   key={user.id}
                   href={`/user/${encodeURIComponent(user.username)}`}
-                  style={{
-                    textDecoration: 'none',
-                  }}
+                  className="header-search-result-link"
+                  onClick={() => setSearchQuery('')}
                 >
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '10px',
-                      padding: '10px',
-                      borderBottom: '1px solid rgba(255,255,255,0.1)',
-                      cursor: 'pointer',
-                      transition: 'background 0.2s',
-                    }}
-                    onMouseEnter={(event) => {
-                      event.currentTarget.style.background =
-                        'rgba(0, 240, 255, 0.1)'
-                    }}
-                    onMouseLeave={(event) => {
-                      event.currentTarget.style.background = 'transparent'
-                    }}
-                    onClick={() => setSearchQuery('')}
-                  >
-                    <div
-                      style={{
-                        width: '35px',
-                        height: '35px',
-                        borderRadius: '50%',
-                        background:
-                          'linear-gradient(45deg, var(--neon-blue), var(--neon-purple))',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        fontSize: '16px',
-                        color: 'white',
-                      }}
-                    >
-                      {user.display_name?.charAt(0).toUpperCase() || '?'}
+                  <div className="header-search-result">
+                    <div className="header-search-avatar">
+                      {user.avatar_url ? (
+                        <img
+                          src={user.avatar_url}
+                          alt=""
+                          className="header-search-avatar-image"
+                        />
+                      ) : (
+                        user.display_name?.charAt(0).toUpperCase() || '?'
+                      )}
                     </div>
 
-                    <div style={{ overflow: 'hidden' }}>
-                      <p
-                        style={{
-                          margin: 0,
-                          fontWeight: 'bold',
-                          color: 'var(--text-main)',
-                          fontSize: '14px',
-                          whiteSpace: 'nowrap',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                        }}
-                      >
+                    <div className="header-search-user-info">
+                      <p className="header-search-user-name">
                         {user.display_name}
                       </p>
 
-                      <p
-                        style={{
-                          margin: 0,
-                          fontSize: '12px',
-                          color: 'var(--text-muted)',
-                          whiteSpace: 'nowrap',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                        }}
-                      >
+                      <p className="header-search-username">
                         @{user.username}
                       </p>
                     </div>
@@ -329,25 +244,6 @@ export default function Header({ isHovered }) {
             )}
           </div>
         )}
-      </div>
-
-      <div
-        style={{
-          display: 'flex',
-          gap: '20px',
-        }}
-      >
-        <Link
-          href="/"
-          style={{
-            color: 'var(--text-muted)',
-            textDecoration: 'none',
-            fontSize: '14px',
-            fontWeight: 600,
-          }}
-        >
-          Главная
-        </Link>
       </div>
     </header>
   )

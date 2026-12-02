@@ -1,0 +1,192 @@
+
+@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap');
+
+/* =========================================
+   NEOVOID — GLOBAL BASE
+========================================= */
+
+:root {
+  --bg-deep: #080910;
+  --bg-secondary: #0c0e18;
+
+  --bg-card: rgba(20, 23, 39, 0.48);
+  --bg-card-hover: rgba(29, 33, 54, 0.62);
+
+  --blue: #91a8f4;
+  --blue-soft: rgba(130, 153, 237, 0.14);
+  --blue-glow: rgba(130, 153, 237, 0.20);
+
+  --purple: #b19be8;
+  --purple-soft: rgba(161, 138, 217, 0.14);
+  --purple-glow: rgba(161, 138, 217, 0.18);
+
+  --text-main: #e0e3f2;
+  --text-secondary: #a7aec7;
+  --text-muted: #777f9b;
+
+  --border: rgba(184, 195, 255, 0.12);
+  --border-hover: rgba(174, 190, 255, 0.27);
+
+  --danger: #dc8296;
+
+  --glass-blur: blur(26px);
+  --glass-blur-strong: blur(34px);
+
+  --radius-card: 22px;
+  --radius-small: 14px;
+
+  --glass-shadow:
+    0 15px 45px rgba(0, 0, 0, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.055);
+
+  --glass-highlight:
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.015);
+}
+
+/* =========================================
+   RESET
+========================================= */
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  width: 100%;
+  min-height: 100%;
+  overflow-x: hidden;
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  min-width: 320px;
+  min-height: 100vh;
+
+  background:
+    radial-gradient(
+      ellipse at 12% 0%,
+      rgba(100, 126, 220, 0.15),
+      transparent 38%
+    ),
+    radial-gradient(
+      ellipse at 90% 30%,
+      rgba(143, 111, 205, 0.13),
+      transparent 40%
+    ),
+    radial-gradient(
+      ellipse at 45% 100%,
+      rgba(76, 91, 158, 0.07),
+      transparent 45%
+    ),
+    #080910;
+
+  background-attachment: fixed;
+
+  color: var(--text-main);
+  font-family: 'Manrope', sans-serif;
+
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+textarea,
+select {
+  font-family: inherit;
+}
+
+button {
+  color: inherit;
+  -webkit-tap-highlight-color: transparent;
+}
+
+img,
+video,
+iframe {
+  max-width: 100%;
+}
+
+a {
+  color: inherit;
+}
+
+::selection {
+  background: rgba(133, 154, 231, 0.30);
+  color: #fff;
+}
+
+/* =========================================
+   GLOBAL FORM ELEMENTS
+========================================= */
+
+input:not([type="checkbox"]):not([type="radio"]):not(.pandora-input),
+textarea,
+select {
+  color: var(--text-main);
+}
+
+input:not([type="checkbox"]):not([type="radio"]):focus,
+textarea:focus,
+select:focus {
+  outline: none;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: #747d99;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: 2px solid rgba(147, 168, 244, 0.55);
+  outline-offset: 3px;
+}
+
+/* =========================================
+   GLOBAL SCROLLBAR
+========================================= */
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(136, 153, 218, 0.28) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: rgba(136, 153, 218, 0.25);
+  border-radius: 20px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: rgba(151, 169, 235, 0.42);
+}
+
+/* =========================================
+   REDUCED MOTION
+========================================= */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

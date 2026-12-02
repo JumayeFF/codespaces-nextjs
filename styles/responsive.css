@@ -1,0 +1,472 @@
+
+/* =========================================
+   NEOVOID — RESPONSIVE
+========================================= */
+
+.mobile-bottom-nav {
+  display: none;
+}
+
+.mobile-nav-link {
+  color: var(--text-muted);
+  text-decoration: none;
+  transition: 0.2s ease;
+}
+
+.mobile-nav-link.active {
+  color: #b6c7f7;
+}
+
+/* =========================================
+   TABLET AND MOBILE
+========================================= */
+
+@media (max-width: 768px) {
+
+  html,
+  body {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: hidden;
+  }
+
+  .app-sidebar {
+    display: contents !important;
+  }
+
+  .app-sidebar > div:first-child {
+    display: none !important;
+  }
+
+  .app-main {
+    width: 100% !important;
+    min-width: 0 !important;
+    margin-left: 0 !important;
+  }
+
+  .app-header {
+    position: fixed !important;
+    left: 0 !important;
+    right: 0 !important;
+
+    width: 100% !important;
+    height: 60px !important;
+
+    padding: 0 14px !important;
+
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 12px !important;
+
+    z-index: 1000 !important;
+
+    background: rgba(10, 12, 24, 0.78) !important;
+    backdrop-filter: blur(28px) !important;
+    -webkit-backdrop-filter: blur(28px) !important;
+
+    border-bottom: 1px solid rgba(166, 177, 225, 0.13) !important;
+  }
+
+  .app-header > a {
+    flex-shrink: 0 !important;
+    white-space: nowrap !important;
+    min-width: max-content;
+  }
+
+  .app-header h1 {
+    font-size: 18px !important;
+    white-space: nowrap !important;
+    overflow: visible !important;
+    margin: 0 !important;
+  }
+
+  .app-header > div:nth-child(2) {
+    flex: 1 1 auto !important;
+    width: auto !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+  }
+
+  .app-header .pandora-input {
+    width: 100% !important;
+    height: 38px !important;
+    padding: 8px 10px !important;
+    font-size: 12px !important;
+  }
+
+  .app-header > div:last-child {
+    display: none !important;
+  }
+
+  .app-main > div:last-child {
+    padding-top: 60px !important;
+  }
+
+  /* Home */
+
+  .home-page {
+    padding: 25px 13px 35px;
+  }
+
+  .home-container {
+    width: 100%;
+  }
+
+  .home-heading {
+    margin-bottom: 25px;
+  }
+
+  .home-heading h1 {
+    font-size: 28px;
+  }
+
+  .home-heading p {
+    max-width: 290px;
+    font-size: 11px;
+  }
+
+  .home-create {
+    padding: 15px;
+    gap: 12px;
+    margin-bottom: 32px;
+  }
+
+  .home-create-icon {
+    width: 39px;
+    height: 39px;
+    border-radius: 12px;
+  }
+
+  .home-create-content h3 {
+    font-size: 12px;
+  }
+
+  .home-create-content p {
+    font-size: 10px;
+    line-height: 1.6;
+  }
+
+  .home-create .glass-button {
+    padding: 9px 11px;
+    font-size: 10px;
+  }
+
+  .home-guest {
+    padding: 20px;
+    gap: 15px;
+    margin-bottom: 32px;
+  }
+
+  .home-guest-decoration {
+    width: 52px;
+    height: 52px;
+    border-radius: 16px;
+    font-size: 27px;
+  }
+
+  .home-guest h2 {
+    font-size: 15px;
+  }
+
+  .home-guest p {
+    font-size: 11px;
+  }
+
+  .feed-heading h2 {
+    font-size: 16px;
+  }
+
+  .feed-post {
+    padding: 17px;
+    border-radius: 19px;
+  }
+
+  .post-content {
+    font-size: 12px;
+  }
+
+  .post-date {
+    font-size: 9px;
+  }
+
+  /* Mobile navigation */
+
+  .mobile-bottom-nav {
+    display: flex !important;
+
+    position: fixed !important;
+    z-index: 9999 !important;
+
+    left: 0;
+    right: 0;
+    bottom: 0;
+
+    width: 100%;
+    min-height: 64px;
+
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+
+    justify-content: space-around;
+    align-items: center;
+
+    background:
+      linear-gradient(
+        110deg,
+        rgba(255, 255, 255, 0.035),
+        transparent 60%
+      ),
+      rgba(13, 15, 29, 0.82);
+
+    border-top: 1px solid rgba(166, 177, 225, 0.15);
+
+    backdrop-filter: blur(30px);
+    -webkit-backdrop-filter: blur(30px);
+
+    box-shadow:
+      0 -10px 35px rgba(0, 0, 0, 0.20),
+      inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  }
+
+  .mobile-nav-link {
+    flex: 1;
+    min-width: 0;
+    min-height: 48px;
+
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 4px;
+
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .mobile-nav-link span {
+    font-size: 21px;
+    line-height: 1.2;
+  }
+
+  .mobile-nav-link small {
+    font-size: 10px;
+    font-weight: 700;
+  }
+
+  .mobile-nav-link.active {
+    color: #c1d0ff;
+    text-shadow: 0 0 15px rgba(130, 153, 237, 0.25);
+  }
+
+  body {
+    padding-bottom: calc(80px + env(safe-area-inset-bottom));
+  }
+
+  /* Auth */
+
+  .pandora-card {
+    width: calc(100% - 24px) !important;
+    max-width: 600px !important;
+    padding: 20px !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
+    border-radius: 19px !important;
+  }
+
+  .pandora-title {
+    font-size: 23px;
+    margin-bottom: 22px;
+  }
+
+  .pandora-input {
+    min-width: 0;
+    font-size: 14px;
+  }
+
+  .pandora-button {
+    min-height: 46px;
+  }
+
+  img,
+  video,
+  iframe {
+    max-width: 100%;
+  }
+
+  textarea,
+  input,
+  button,
+  select {
+    max-width: 100%;
+  }
+}
+
+/* =========================================
+   SMALL MOBILE
+========================================= */
+
+@media (max-width: 480px) {
+
+  .home-page {
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+
+  .home-heading h1 {
+    font-size: 25px;
+  }
+
+  .home-heading-decoration {
+    display: none;
+  }
+
+  .home-create {
+    flex-wrap: wrap;
+  }
+
+  .home-create-content {
+    flex: 1;
+  }
+
+  .home-create .glass-button {
+    width: 100%;
+  }
+
+  .home-guest {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .home-guest-actions {
+    gap: 14px;
+  }
+
+  .feed-heading {
+    gap: 8px;
+  }
+
+  .feed-refresh {
+    padding: 8px 10px;
+    font-size: 10px;
+  }
+
+  .feed-post {
+    padding: 15px;
+  }
+
+  .post-author {
+    gap: 9px;
+  }
+
+  .post-avatar {
+    width: 38px;
+    height: 38px;
+  }
+
+  .post-author-name {
+    font-size: 12px;
+  }
+
+  .post-date {
+    font-size: 8px;
+  }
+
+  .post-open {
+    font-size: 10px;
+  }
+
+  .mobile-nav-link small {
+    font-size: 9px;
+  }
+}
+
+/* =========================================
+   EXTRA SMALL MOBILE
+========================================= */
+
+@media (max-width: 350px) {
+
+  .app-header {
+    gap: 6px !important;
+    padding: 0 8px !important;
+  }
+
+  .app-header h1 {
+    font-size: 15px !important;
+  }
+
+  .mobile-nav-link span {
+    font-size: 19px;
+  }
+
+  .home-create {
+    gap: 9px;
+  }
+
+  .home-create-content p {
+    font-size: 9px;
+  }
+}
+/* =========================================
+   HEADER — RESPONSIVE
+========================================= */
+
+@media (max-width: 768px) {
+  .app-header {
+    padding: 0 18px;
+  }
+
+  .header-search {
+    width: min(300px, 48vw);
+  }
+
+  .header-logo {
+    max-width: 145px;
+  }
+}
+
+@media (max-width: 480px) {
+  .app-header {
+    padding: 0 12px;
+  }
+
+  .header-search {
+    width: min(230px, 52vw);
+  }
+
+  .header-logo {
+    max-width: 110px;
+    height: 30px;
+  }
+
+  .header-search-dropdown {
+    max-height: 260px;
+  }
+}
+
+@media (max-width: 350px) {
+  .app-header {
+    padding: 0 8px;
+  }
+
+  .header-search {
+    width: 52vw;
+  }
+
+  .header-logo {
+    max-width: 90px;
+  }
+}
+
+/* =========================================
+   SIDEBAR — RESPONSIVE
+========================================= */
+
+@media (max-width: 768px) {
+  .app-sidebar {
+    display: contents;
+  }
+
+  .sidebar-panel {
+    display: none;
+  }
+}

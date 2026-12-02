@@ -11,11 +11,32 @@ export default function Profile() {
   const [displayName, setDisplayName] = useState('')
   const [username, setUsername] = useState('')
 
+  const [theme, setTheme] = useState('dark')
+
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState({ text: '', type: '' })
 
   const router = useRouter()
+
+  // Загружаем сохранённую тему
+  useEffect(() => {
+    const savedTheme = localStorage.getItem('neovoid-theme') || 'dark'
+    setTheme(savedTheme)
+  }, [])
+
+  // Изменение темы
+  const handleThemeChange = (newTheme) => {
+    setTheme(newTheme)
+
+    localStorage.setItem('neovoid-theme', newTheme)
+
+    window.dispatchEvent(
+      new CustomEvent('neovoid-theme-change', {
+        detail: newTheme,
+      })
+    )
+  }
 
   // Загрузка профиля
   useEffect(() => {
@@ -76,7 +97,7 @@ export default function Profile() {
     }
   }, [router])
 
-  // Сохранение настроек
+  // Сохранение настроек профиля
   const handleSave = async (event) => {
     event.preventDefault()
 
@@ -272,6 +293,67 @@ export default function Profile() {
 
         </form>
 
+        {/* Выбор темы */}
+        <div className="profile-settings-divider" />
+
+        <div className="theme-settings">
+          <div className="theme-settings-heading">
+            <div>
+              <h3>Оформление</h3>
+              <p>Выберите внешний вид NEOVOID</p>
+            </div>
+            <span className="theme-settings-icon">◐</span>
+          </div>
+
+          <div className="theme-options">
+
+            <button
+              type="button"
+              className={`theme-option ${theme === 'dark' ? 'selected' : ''}`}
+              onClick={() => handleThemeChange('dark')}
+              aria-pressed={theme === 'dark'}
+            >
+              <span className="theme-preview dark-preview">
+                <span />
+                <span />
+                <span />
+              </span>
+
+              <span className="theme-option-info">
+                <strong>Тёмная</strong>
+                <small>Dark mode</small>
+              </span>
+
+              <span className="theme-check">
+                {theme === 'dark' ? '✓' : ''}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              className={`theme-option ${theme === 'light' ? 'selected' : ''}`}
+              onClick={() => handleThemeChange('light')}
+              aria-pressed={theme === 'light'}
+            >
+              <span className="theme-preview light-preview">
+                <span />
+                <span />
+                <span />
+              </span>
+
+              <span className="theme-option-info">
+                <strong>Светлая</strong>
+                <small>Light mode</small>
+              </span>
+
+              <span className="theme-check">
+                {theme === 'light' ? '✓' : ''}
+              </span>
+            </button>
+
+          </div>
+        </div>
+
         <div className="profile-settings-divider" />
 
         <button
@@ -301,7 +383,7 @@ export default function Profile() {
         }
 
         .profile-loading {
-          color: var(--neon-blue);
+          color: var(--blue);
           text-align: center;
           margin-top: 20vh;
         }
@@ -321,12 +403,7 @@ export default function Profile() {
           height: 76px;
           flex: 0 0 76px;
           border-radius: 22px;
-          background: linear-gradient(
-            135deg,
-            #8299ed,
-            #9a83cf 55%,
-            #6e75b9
-          );
+          background: linear-gradient(135deg, #8299ed, #9a83cf 55%, #6e75b9);
           display: flex;
           align-items: center;
           justify-content: center;
@@ -369,7 +446,7 @@ export default function Profile() {
         .profile-balance div {
           font-size: 21px;
           font-weight: 800;
-          color: var(--neon-blue);
+          color: var(--blue);
         }
 
         .profile-settings-card {
@@ -395,15 +472,16 @@ export default function Profile() {
           color: var(--text-muted);
         }
 
-        .settings-icon {
+        .settings-icon,
+        .theme-settings-icon {
           width: 42px;
           height: 42px;
           display: flex;
           align-items: center;
           justify-content: center;
           border-radius: 14px;
-          background: rgba(130, 153, 237, .12);
-          color: #a9b8ff;
+          background: var(--blue-soft);
+          color: var(--blue);
           font-size: 21px;
         }
 
@@ -459,8 +537,154 @@ export default function Profile() {
 
         .profile-settings-divider {
           height: 1px;
-          background: var(--border-glow);
+          background: var(--border);
           margin: 26px 0 20px;
+        }
+
+        .theme-settings {
+          display: flex;
+          flex-direction: column;
+          gap: 18px;
+        }
+
+        .theme-settings-heading {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+        }
+
+        .theme-settings-heading h3 {
+          margin: 0 0 5px;
+          color: var(--text-main);
+          font-size: 15px;
+          font-weight: 800;
+        }
+
+        .theme-settings-heading p {
+          margin: 0;
+          color: var(--text-muted);
+          font-size: 12px;
+        }
+
+        .theme-options {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 12px;
+        }
+
+        .theme-option {
+          display: flex;
+          align-items: center;
+          gap: 11px;
+          min-width: 0;
+          padding: 12px;
+          border: 1px solid var(--border);
+          border-radius: 15px;
+          background: var(--bg-card);
+          color: var(--text-main);
+          text-align: left;
+          cursor: pointer;
+          transition: .2s ease;
+        }
+
+        .theme-option:hover {
+          border-color: var(--border-hover);
+          transform: translateY(-2px);
+        }
+
+        .theme-option.selected {
+          border-color: var(--blue);
+          background: var(--blue-soft);
+          box-shadow: 0 0 0 2px var(--blue-soft);
+        }
+
+        .theme-preview {
+          width: 43px;
+          height: 43px;
+          flex-shrink: 0;
+          padding: 7px;
+          display: flex;
+          flex-direction: column;
+          gap: 4px;
+          border-radius: 10px;
+          overflow: hidden;
+        }
+
+        .dark-preview {
+          background: #0c0e18;
+          border: 1px solid #343953;
+        }
+
+        .dark-preview span {
+          height: 6px;
+          border-radius: 4px;
+          background: #8299ed;
+        }
+
+        .dark-preview span:nth-child(2) {
+          width: 75%;
+          background: #9a83cf;
+        }
+
+        .dark-preview span:nth-child(3) {
+          width: 55%;
+          background: #424a70;
+        }
+
+        .light-preview {
+          background: #f0f2fa;
+          border: 1px solid #d5d9e8;
+        }
+
+        .light-preview span {
+          height: 6px;
+          border-radius: 4px;
+          background: #8299ed;
+        }
+
+        .light-preview span:nth-child(2) {
+          width: 75%;
+          background: #9a83cf;
+        }
+
+        .light-preview span:nth-child(3) {
+          width: 55%;
+          background: #c4c9dc;
+        }
+
+        .theme-option-info {
+          display: flex;
+          flex-direction: column;
+          gap: 3px;
+          min-width: 0;
+          flex: 1;
+        }
+
+        .theme-option-info strong {
+          font-size: 12px;
+        }
+
+        .theme-option-info small {
+          color: var(--text-muted);
+          font-size: 10px;
+        }
+
+        .theme-check {
+          width: 19px;
+          height: 19px;
+          flex-shrink: 0;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          border: 1px solid var(--border-hover);
+          border-radius: 50%;
+          color: white;
+          font-size: 11px;
+        }
+
+        .theme-option.selected .theme-check {
+          background: var(--blue);
+          border-color: var(--blue);
         }
 
         .profile-logout-button {
@@ -520,6 +744,10 @@ export default function Profile() {
 
           .profile-balance p {
             font-size: 10px;
+          }
+
+          .theme-options {
+            grid-template-columns: 1fr;
           }
         }
       `}</style>
