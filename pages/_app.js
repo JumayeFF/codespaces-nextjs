@@ -1,5 +1,6 @@
-
+import Head from 'next/head'
 import { useState, useEffect } from 'react'
+import { useRouter } from 'next/router'
 
 import '../global.css'
 import '../styles/themes.css'
@@ -13,8 +14,12 @@ import Header from '../components/Header'
 import { supabase } from '../lib/supabase'
 
 export default function App({ Component, pageProps }) {
+  const router = useRouter()
+
   const [isHovered, setIsHovered] = useState(false)
   const [userId, setUserId] = useState(null)
+
+  const isLoginPage = router.pathname === '/login'
 
   // Глобальная тема
   useEffect(() => {
@@ -140,25 +145,46 @@ export default function App({ Component, pageProps }) {
   const sidebarWidth = isHovered ? 250 : 80
 
   return (
-    <div className="app-shell" style={{ display: 'flex', width: '100%', minWidth: 0 }}>
-      <Sidebar
-        isHovered={isHovered}
-        setIsHovered={setIsHovered}
-      />
+    <div
+      className={`app-shell ${isLoginPage ? 'login-shell' : ''}`}
+      style={{ display: 'flex', width: '100%', minWidth: 0 }}
+    >
+      <Head>
+  <title>Neovoid</title>
+  <meta name="application-name" content="Neovoid" />
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="/Neovoid/03_Orbit/Symbol_On_Dark.svg"
+  />
+</Head>
+      {!isLoginPage && (
+        <Sidebar
+          isHovered={isHovered}
+          setIsHovered={setIsHovered}
+        />
+      )}
 
       <div
-  className="app-main"
-  style={{
-    marginLeft: `${sidebarWidth}px`,
-    width: `calc(100% - ${sidebarWidth}px)`,
-    minWidth: 0,
-    boxSizing: 'border-box',
-    transition: 'margin 0.3s ease, width 0.3s ease',
-  }}
->
-        <Header isHovered={isHovered} />
+        className="app-main"
+        style={{
+          marginLeft: isLoginPage ? '0' : `${sidebarWidth}px`,
+          width: isLoginPage
+            ? '100%'
+            : `calc(100% - ${sidebarWidth}px)`,
+          minWidth: 0,
+          boxSizing: 'border-box',
+          transition: 'margin 0.3s ease, width 0.3s ease',
+        }}
+      >
+        {!isLoginPage && <Header isHovered={isHovered} />}
 
-        <div style={{ paddingTop: '60px', minWidth: 0 }}>
+        <div
+          style={{
+            paddingTop: isLoginPage ? '0' : '60px',
+            minWidth: 0,
+          }}
+        >
           <Component {...pageProps} />
         </div>
       </div>
