@@ -1,158 +1,528 @@
+
 import { useState, useEffect } from 'react'
 import { supabase } from '../lib/supabase'
 import { useRouter } from 'next/router'
-import Link from 'next/link'
 
 export default function Profile() {
   const [user, setUser] = useState(null)
   const [profile, setProfile] = useState(null)
   const [wallet, setWallet] = useState(null)
-  const [posts, setPosts] = useState([])
-  const [likes, setLikes] = useState([]) 
+
+  const [displayName, setDisplayName] = useState('')
+  const [username, setUsername] = useState('')
+
   const [loading, setLoading] = useState(true)
-  const [isPublishing, setIsPublishing] = useState(false)
-  const [newPostContent, setNewPostContent] = useState('')
-  const [isSubscribersOnly, setIsSubscribersOnly] = useState(false)
-  
+  const [saving, setSaving] = useState(false)
+  const [message, setMessage] = useState({ text: '', type: '' })
+
   const router = useRouter()
 
-  const loadMyPosts = async (currentUser) => {
-    // Загружаем ТОЛЬКО СВОИ посты
-    const { data: postsData, error: postsError } = await supabase
-      .from('posts')
-      .select('*')
-      .eq('user_id', currentUser.id)
-      .order('created_at', { ascending: false })
-    
-    if (postsError) return []
-
-    const { data: likesData } = await supabase.from('likes').select('*')
-    setLikes(likesData || [])
-
-    return postsData
-  }
-
+  // Загрузка профиля
   useEffect(() => {
-    const fetchData = async () => {
-      const { data: { user: authUser } } = await supabase.auth.getUser()
-      if (!authUser) { router.push('/login'); return }
-      setUser(authUser)
-      
-      const { data: profileData } = await supabase.from('profiles').select('*').eq('id', authUser.id).single()
-      const { data: walletData } = await supabase.from('wallets').select('*').eq('user_id', authUser.id).single()
-      setProfile(profileData)
-      setWallet(walletData)
+    let isActive = true
 
-      const loadedPosts = await loadMyPosts(authUser)
-      setPosts(loadedPosts)
-      setLoading(false)
+    const fetchData = async () => {
+      try {
+        const {
+          data: { user: authUser },
+          error,
+        } = await supabase.auth.getUser()
+
+        if (!isActive) return
+
+        if (error || !authUser) {
+          router.replace('/login')
+          return
+        }
+
+        setUser(authUser)
+
+        const { data: profileData, error: profileError } = await supabase
+          .from('profiles')
+          .select('*')
+          .eq('id', authUser.id)
+          .single()
+
+        if (!isActive) return
+
+        if (profileError) {
+          console.error('Ошибка загрузки профиля:', profileError)
+        }
+
+        const { data: walletData } = await supabase
+          .from('wallets')
+          .select('*')
+          .eq('user_id', authUser.id)
+          .maybeSingle()
+
+        if (!isActive) return
+
+        setProfile(profileData)
+        setWallet(walletData)
+
+        setDisplayName(profileData?.display_name || '')
+        setUsername(profileData?.username || '')
+      } catch (error) {
+        console.error('Ошибка:', error)
+      } finally {
+        if (isActive) setLoading(false)
+      }
     }
+
     fetchData()
+
+    return () => {
+      isActive = false
+    }
   }, [router])
 
-  const handlePublish = async (e) => {
-    e.preventDefault()
-    if (!newPostContent.trim()) return
-    setIsPublishing(true)
-    
-    const { error } = await supabase.from('posts').insert([{ 
-      user_id: user.id, 
-      content: newPostContent, 
-      visibility: isSubscribersOnly ? 'followers' : 'public' 
-    }])
-    
-    if (!error) {
-      setNewPostContent('')
-      setIsSubscribersOnly(false)
-      const updatedPosts = await loadMyPosts(user)
-      setPosts(updatedPosts)
+  // Сохранение настроек
+  const handleSave = async (event) => {
+    event.preventDefault()
+
+    if (!user) {
+      setMessage({
+        text: 'Пользователь не найден. Войдите снова.',
+        type: 'error',
+      })
+      return
     }
-    setIsPublishing(false)
+
+    const cleanDisplayName = displayName.trim()
+    const cleanUsername = username.trim().toLowerCase()
+
+    if (!/^[a-zA-Z0-9_]{3,20}$/.test(cleanUsername)) {
+      setMessage({
+        text: 'Юзернейм должен содержать от 3 до 20 символов: латиница, цифры и _',
+        type: 'error',
+      })
+      return
+    }
+
+    if (
+      cleanDisplayName.length < 1 ||
+      cleanDisplayName.length > 60
+    ) {
+      setMessage({
+        text: 'Имя должно содержать от 1 до 60 символов',
+        type: 'error',
+      })
+      return
+    }
+
+    setSaving(true)
+    setMessage({ text: '', type: '' })
+
+    try {
+      const { error } = await supabase
+        .from('profiles')
+        .update({
+          display_name: cleanDisplayName,
+          username: cleanUsername,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', user.id)
+
+      if (error) {
+        if (error.code === '23505') {
+          setMessage({
+            text: 'Этот юзернейм уже занят. Попробуйте другой.',
+            type: 'error',
+          })
+        } else {
+          setMessage({
+            text: 'Ошибка сохранения: ' + error.message,
+            type: 'error',
+          })
+        }
+
+        return
+      }
+
+      setProfile((previousProfile) => ({
+        ...previousProfile,
+        display_name: cleanDisplayName,
+        username: cleanUsername,
+      }))
+
+      setDisplayName(cleanDisplayName)
+      setUsername(cleanUsername)
+
+      setMessage({
+        text: 'Профиль успешно обновлён!',
+        type: 'success',
+      })
+    } catch (error) {
+      setMessage({
+        text: 'Неожиданная ошибка: ' +
+          (error?.message || 'Попробуйте позже'),
+        type: 'error',
+      })
+    } finally {
+      setSaving(false)
+    }
   }
 
-  const handleToggleLike = async (postId) => {
-    const existingLike = likes.find(l => l.post_id === postId && l.user_id === user.id)
-    if (existingLike) {
-      await supabase.from('likes').delete().match({ post_id: postId, user_id: user.id })
-      setLikes(likes.filter(l => !(l.post_id === postId && l.user_id === user.id)))
-    } else {
-      const { data } = await supabase.from('likes').insert([{ post_id: postId, user_id: user.id }]).select()
-      if (data) setLikes([...likes, data[0]])
+  // Выход из аккаунта
+  const handleSignOut = async () => {
+    const { error } = await supabase.auth.signOut()
+
+    if (error) {
+      setMessage({
+        text: 'Не удалось выйти: ' + error.message,
+        type: 'error',
+      })
+      return
     }
+
+    router.replace('/login')
   }
 
-  if (loading) return <div style={{ color: 'var(--neon-blue)', textAlign: 'center', marginTop: '20vh' }}>Загрузка...</div>
+  if (loading) {
+    return (
+      <div className="profile-loading">
+        Загрузка...
+      </div>
+    )
+  }
 
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', paddingTop: '50px', paddingBottom: '50px' }}>
-      
-      {/* Карточка профиля */}
-      <div className="pandora-card" style={{ maxWidth: '600px', marginBottom: '20px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '20px', marginBottom: '20px' }}>
-          <div style={{ width: '80px', height: '80px', borderRadius: '50%', background: 'linear-gradient(45deg, var(--neon-blue), var(--neon-purple))', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '32px', boxShadow: '0 0 20px rgba(0, 240, 255, 0.3)' }}>
+    <div className="profile-page">
+
+      {/* Карточка пользователя */}
+      <div className="pandora-card profile-main-card">
+        <div className="profile-main-info">
+
+          <div className="profile-avatar">
             {profile?.display_name?.charAt(0).toUpperCase() || '?'}
           </div>
-          <div>
-            <h2 style={{ margin: '0 0 5px 0', color: 'var(--text-main)' }}>{profile?.display_name}</h2>
-            <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '14px' }}>@{profile?.username}</p>
+
+          <div className="profile-identity">
+            <h2>{profile?.display_name || 'Пользователь'}</h2>
+            <p>@{profile?.username || 'username'}</p>
           </div>
-          <div style={{ marginLeft: 'auto', textAlign: 'right' }}>
-            <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '12px', textTransform: 'uppercase' }}>Баланс</p>
-            <div style={{ fontSize: '24px', fontWeight: '800', color: 'var(--neon-blue)' }}>{wallet?.balance || 0} TMT</div>
+
+          <div className="profile-balance">
+            <p>Баланс</p>
+            <div>{wallet?.balance || 0} TMT</div>
           </div>
+
         </div>
       </div>
 
-      {/* Форма создания поста */}
-      <div className="pandora-card" style={{ maxWidth: '600px', marginBottom: '20px', padding: '20px' }}>
-        <form onSubmit={handlePublish} style={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
-          <textarea placeholder="Что нового на Пандоре?" value={newPostContent} onChange={(e) => setNewPostContent(e.target.value)} className="pandora-input" style={{ minHeight: '100px', resize: 'vertical' }} maxLength={10000} />
-          
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <input type="checkbox" id="subOnly" checked={isSubscribersOnly} onChange={(e) => setIsSubscribersOnly(e.target.checked)} style={{ width: '20px', height: '20px', cursor: 'pointer' }} />
-            <label htmlFor="subOnly" style={{ color: 'var(--neon-blue)', cursor: 'pointer', fontSize: '14px' }}>🔒 Только для подписчиков (50 TMT)</label>
+      {/* Настройки профиля */}
+      <div className="pandora-card profile-settings-card">
+
+        <div className="profile-section-heading">
+          <div>
+            <h2>Настройки профиля</h2>
+            <p>Управление личной информацией</p>
           </div>
 
-          <button type="submit" disabled={isPublishing} className="pandora-button" style={{ width: 'auto', alignSelf: 'flex-end', padding: '10px 30px' }}>
-            {isPublishing ? 'Публикация...' : 'Опубликовать'}
+          <span className="settings-icon">⚙</span>
+        </div>
+
+        {message.text && (
+          <div className={`profile-message ${message.type}`}>
+            {message.text}
+          </div>
+        )}
+
+        <form onSubmit={handleSave} className="profile-settings-form">
+
+          <div className="profile-field">
+            <label>Отображаемое имя</label>
+
+            <input
+              type="text"
+              value={displayName}
+              onChange={(e) => setDisplayName(e.target.value)}
+              className="pandora-input"
+              placeholder="Ваше имя"
+              required
+              maxLength={60}
+            />
+          </div>
+
+          <div className="profile-field">
+            <label>Юзернейм (@)</label>
+
+            <input
+              type="text"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              className="pandora-input"
+              placeholder="username"
+              required
+              maxLength={20}
+            />
+
+            <p className="profile-link-preview">
+              Ваша ссылка: /user/{username.trim().toLowerCase() || 'username'}
+            </p>
+          </div>
+
+          <button
+            type="submit"
+            disabled={saving}
+            className="pandora-button profile-save-button"
+          >
+            {saving ? 'Сохранение...' : 'Сохранить изменения'}
           </button>
+
         </form>
+
+        <div className="profile-settings-divider" />
+
+        <button
+          onClick={handleSignOut}
+          className="profile-logout-button"
+        >
+          <span>↪</span>
+          Выйти из аккаунта
+        </button>
+
       </div>
 
-      {/* Мои посты */}
-      <div style={{ width: '100%', maxWidth: '600px', display: 'flex', flexDirection: 'column', gap: '20px' }}>
-        <h3 style={{ color: 'var(--neon-blue)', margin: '10px 0 0 0' }}>Мои посты</h3>
-        {posts.length === 0 && <p style={{ color: 'var(--text-muted)', textAlign: 'center' }}>У вас пока нет постов.</p>}
-        
-        {posts.map((post) => {
-          const postLikes = likes.filter(l => l.post_id === post.id)
-          const isLikedByMe = postLikes.some(l => l.user_id === user.id)
-          
-          return (
-            <div key={post.id} className="pandora-card" style={{ padding: '20px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '15px' }}>
-                <div style={{ width: '40px', height: '40px', borderRadius: '50%', background: 'linear-gradient(45deg, #333, #555)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '16px', color: 'white' }}>
-                  {profile?.display_name?.charAt(0).toUpperCase() || '?'}
-                </div>
-                <div>
-                  <p style={{ margin: 0, fontWeight: 'bold', color: 'var(--neon-blue)' }}>{profile?.display_name} {post.visibility === 'followers' && '🔒'}</p>
-                  <p style={{ margin: 0, fontSize: '12px', color: 'var(--text-muted)' }}>{new Date(post.created_at).toLocaleString()}</p>
-                </div>
-              </div>
-              
-              <Link href={`/post/${post.id}`} style={{ textDecoration: 'none' }}>
-                <p style={{ margin: 0, whiteSpace: 'pre-wrap', lineHeight: '1.5', marginBottom: '15px', color: 'var(--text-main)' }}>{post.content}</p>
-              </Link>
+      <style jsx>{`
+        .profile-page {
+          min-height: 100vh;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          padding: 50px 16px;
+          gap: 20px;
+        }
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <button onClick={() => handleToggleLike(post.id)} style={{ background: 'none', border: '1px solid var(--neon-blue)', color: isLikedByMe ? '#fff' : 'var(--neon-blue)', backgroundColor: isLikedByMe ? 'rgba(0, 240, 255, 0.2)' : 'transparent', padding: '5px 15px', borderRadius: '20px', cursor: 'pointer', transition: 'all 0.3s' }}>
-                  ❤️ {postLikes.length > 0 ? postLikes.length : ''}
-                </button>
-              </div>
-            </div>
-          )
-        })}
-      </div>
+        .profile-page :global(.pandora-card) {
+          width: 100%;
+          max-width: 600px;
+          box-sizing: border-box;
+        }
+
+        .profile-loading {
+          color: var(--neon-blue);
+          text-align: center;
+          margin-top: 20vh;
+        }
+
+        .profile-main-card {
+          padding: 24px;
+        }
+
+        .profile-main-info {
+          display: flex;
+          align-items: center;
+          gap: 16px;
+        }
+
+        .profile-avatar {
+          width: 76px;
+          height: 76px;
+          flex: 0 0 76px;
+          border-radius: 22px;
+          background: linear-gradient(
+            135deg,
+            #8299ed,
+            #9a83cf 55%,
+            #6e75b9
+          );
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 30px;
+          font-weight: 800;
+          color: white;
+          box-shadow: 0 0 20px rgba(130, 153, 237, .25);
+        }
+
+        .profile-identity {
+          min-width: 0;
+          flex: 1;
+        }
+
+        .profile-identity h2 {
+          margin: 0 0 5px;
+          color: var(--text-main);
+          font-size: 20px;
+          overflow-wrap: anywhere;
+        }
+
+        .profile-identity p {
+          margin: 0;
+          color: var(--text-muted);
+          font-size: 14px;
+        }
+
+        .profile-balance {
+          text-align: right;
+          flex-shrink: 0;
+        }
+
+        .profile-balance p {
+          margin: 0 0 5px;
+          color: var(--text-muted);
+          font-size: 11px;
+          text-transform: uppercase;
+        }
+
+        .profile-balance div {
+          font-size: 21px;
+          font-weight: 800;
+          color: var(--neon-blue);
+        }
+
+        .profile-settings-card {
+          padding: 24px;
+        }
+
+        .profile-section-heading {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          margin-bottom: 24px;
+        }
+
+        .profile-section-heading h2 {
+          margin: 0 0 5px;
+          font-size: 19px;
+          color: var(--text-main);
+        }
+
+        .profile-section-heading p {
+          margin: 0;
+          font-size: 12px;
+          color: var(--text-muted);
+        }
+
+        .settings-icon {
+          width: 42px;
+          height: 42px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          border-radius: 14px;
+          background: rgba(130, 153, 237, .12);
+          color: #a9b8ff;
+          font-size: 21px;
+        }
+
+        .profile-settings-form {
+          display: flex;
+          flex-direction: column;
+          gap: 20px;
+        }
+
+        .profile-field label {
+          display: block;
+          margin-bottom: 8px;
+          color: var(--text-muted);
+          font-size: 13px;
+        }
+
+        .profile-field :global(.pandora-input) {
+          width: 100%;
+          box-sizing: border-box;
+        }
+
+        .profile-link-preview {
+          margin: 7px 0 0;
+          font-size: 12px;
+          color: var(--text-muted);
+          overflow-wrap: anywhere;
+        }
+
+        .profile-save-button {
+          margin-top: 5px;
+          width: 100%;
+        }
+
+        .profile-message {
+          padding: 12px;
+          border-radius: 10px;
+          margin-bottom: 20px;
+          font-size: 13px;
+          overflow-wrap: anywhere;
+        }
+
+        .profile-message.error {
+          background: rgba(255, 77, 77, .1);
+          color: #ff7777;
+          border: 1px solid rgba(255, 77, 77, .35);
+        }
+
+        .profile-message.success {
+          background: rgba(100, 210, 160, .1);
+          color: #83d6ae;
+          border: 1px solid rgba(100, 210, 160, .35);
+        }
+
+        .profile-settings-divider {
+          height: 1px;
+          background: var(--border-glow);
+          margin: 26px 0 20px;
+        }
+
+        .profile-logout-button {
+          width: 100%;
+          padding: 13px;
+          border-radius: 12px;
+          border: 1px solid rgba(255, 77, 77, .4);
+          background: rgba(255, 77, 77, .08);
+          color: #ff7777;
+          font-size: 14px;
+          font-weight: 700;
+          cursor: pointer;
+          transition: .2s;
+        }
+
+        .profile-logout-button:hover {
+          background: rgba(255, 77, 77, .16);
+        }
+
+        .profile-logout-button span {
+          margin-right: 8px;
+        }
+
+        @media (max-width: 480px) {
+          .profile-page {
+            padding: 24px 12px 100px;
+          }
+
+          .profile-main-card,
+          .profile-settings-card {
+            padding: 18px;
+          }
+
+          .profile-main-info {
+            gap: 12px;
+          }
+
+          .profile-avatar {
+            width: 58px;
+            height: 58px;
+            flex-basis: 58px;
+            border-radius: 17px;
+            font-size: 24px;
+          }
+
+          .profile-identity h2 {
+            font-size: 16px;
+          }
+
+          .profile-identity p {
+            font-size: 12px;
+          }
+
+          .profile-balance div {
+            font-size: 16px;
+          }
+
+          .profile-balance p {
+            font-size: 10px;
+          }
+        }
+      `}</style>
     </div>
   )
 }

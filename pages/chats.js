@@ -24,6 +24,10 @@ export default function Chats() {
     offsetTop: 0,
   })
 
+  // Изменение ширины списка чатов на ПК
+  const [sidebarWidth, setSidebarWidth] = useState(320)
+  const [isResizing, setIsResizing] = useState(false)
+
   const router = useRouter()
   const messagesContainerRef = useRef(null)
   const messageInputRef = useRef(null)
@@ -31,15 +35,68 @@ export default function Chats() {
   const activeConversationRef = useRef(null)
   const conversationsRef = useRef([])
 
-  const targetUserId = router.query.user
+  const sidebarWidthRef = useRef(320)
+  const resizeStartXRef = useRef(0)
+  const resizeStartWidthRef = useRef(320)
 
   activeConversationRef.current = activeConversation
   conversationsRef.current = conversations
+
+  const targetUserId = router.query.user
 
   const unreadTotal = Object.values(unreadByConversation).reduce(
     (total, count) => total + count,
     0
   )
+
+  // =========================================
+  // RESIZABLE SIDEBAR
+  // =========================================
+
+  const startResize = (event) => {
+    if (window.innerWidth <= 1100) return
+
+    event.preventDefault()
+
+    resizeStartXRef.current = event.clientX
+    resizeStartWidthRef.current = sidebarWidthRef.current
+
+    setIsResizing(true)
+  }
+
+  useEffect(() => {
+    if (!isResizing) return
+
+    const handleMouseMove = (event) => {
+      const difference = event.clientX - resizeStartXRef.current
+
+      const nextWidth = Math.min(
+        420,
+        Math.max(72, resizeStartWidthRef.current + difference)
+      )
+
+      sidebarWidthRef.current = nextWidth
+      setSidebarWidth(nextWidth)
+    }
+
+    const handleMouseUp = () => {
+      setIsResizing(false)
+    }
+
+    document.addEventListener('mousemove', handleMouseMove)
+    document.addEventListener('mouseup', handleMouseUp)
+
+    document.body.style.cursor = 'col-resize'
+    document.body.style.userSelect = 'none'
+
+    return () => {
+      document.removeEventListener('mousemove', handleMouseMove)
+      document.removeEventListener('mouseup', handleMouseUp)
+
+      document.body.style.cursor = ''
+      document.body.style.userSelect = ''
+    }
+  }, [isResizing])
 
   // =========================================
   // UNREAD COUNTER
@@ -103,6 +160,24 @@ export default function Chats() {
   }, [])
 
   // =========================================
+  // AUTO FOCUS DESKTOP
+  // =========================================
+
+  useEffect(() => {
+    if (!activeConversation) return
+
+    const isMobile = window.matchMedia('(max-width: 700px)').matches
+
+    if (isMobile) return
+
+    const frame = requestAnimationFrame(() => {
+      messageInputRef.current?.focus({ preventScroll: true })
+    })
+
+    return () => cancelAnimationFrame(frame)
+  }, [activeConversation?.id])
+
+  // =========================================
   // AUTO RESIZE MESSAGE INPUT
   // =========================================
 
@@ -156,6 +231,11 @@ export default function Chats() {
         'chat-keyboard-open',
         keyboardVisible
       )
+
+      // При изменении высоты экрана сохраняем последние сообщения видимыми
+      if (keyboardVisible) {
+        scrollToBottom('auto')
+      }
     }
 
     updateViewport()
@@ -171,7 +251,7 @@ export default function Chats() {
 
       document.body.classList.remove('chat-keyboard-open')
     }
-  }, [activeConversation])
+  }, [activeConversation, scrollToBottom])
 
   // =========================================
   // REFRESH UNREAD MESSAGES
@@ -644,12 +724,7 @@ export default function Chats() {
           schema: 'public',
           table: 'conversations',
         },
-        async (payload) => {
-          console.log(
-            'Realtime conversation event:',
-            payload.eventType
-          )
-
+        async () => {
           await refreshConversations(currentUser)
         }
       )
@@ -764,6 +839,9 @@ export default function Chats() {
   const handleSendMessage = async (event) => {
     event.preventDefault()
 
+    const inputWasFocused =
+      document.activeElement === messageInputRef.current
+
     const messageText = newMessage.trim()
 
     if (!messageText || !activeConversation || !user || sending) {
@@ -829,6 +907,14 @@ export default function Chats() {
       )
 
       scrollToBottom('smooth')
+
+      // На телефоне оставляем клавиатуру открытой после отправки
+      if (inputWasFocused) {
+        requestAnimationFrame(() => {
+          messageInputRef.current?.focus({ preventScroll: true })
+          scrollToBottom('auto')
+        })
+      }
     } catch (unexpectedError) {
       setError(
         'Неожиданная ошибка: ' +
@@ -984,17 +1070,22 @@ export default function Chats() {
       className={`chat-layout ${
         activeConversation ? 'chat-is-open' : 'chat-list-open'
       } ${keyboardOpen ? 'keyboard-open' : ''}`}
-      style={
-        keyboardOpen
+      style={{
+        '--conversation-sidebar-width': `${sidebarWidth}px`,
+        ...(keyboardOpen
           ? {
               '--chat-visual-height': `${viewportData.height}px`,
               '--chat-visual-offset-top': `${viewportData.offsetTop}px`,
             }
-          : undefined
-      }
+          : {}),
+      }}
     >
       {/* CONVERSATION LIST */}
-      <aside className="conversation-list">
+      <aside
+        className={`conversation-list ${
+          sidebarWidth <= 90 ? 'sidebar-collapsed' : ''
+        }`}
+      >
         <div className="list-heading">
           <div>
             <span className="section-eyebrow">NEOVOID MESSAGES</span>
@@ -1027,6 +1118,11 @@ export default function Chats() {
                   key={conversation.id}
                   className={`conversation-item ${isActive ? 'selected' : ''}`}
                   onClick={() => openConversation(conversation)}
+                  title={
+                    sidebarWidth <= 90
+                      ? profile?.display_name || profile?.username || 'Пользователь'
+                      : undefined
+                  }
                 >
                   <div className="user-avatar">
                     {(profile?.display_name || profile?.username || '?')
@@ -1063,6 +1159,17 @@ export default function Chats() {
         </div>
       </aside>
 
+      {/* RESIZER — DESKTOP ONLY */}
+      <div
+        className="sidebar-resizer"
+        onMouseDown={startResize}
+        title="Перетащите, чтобы изменить ширину списка чатов"
+        role="separator"
+        aria-orientation="vertical"
+      >
+        <div className="resizer-line" />
+      </div>
+
       {/* CHAT WINDOW */}
       <main className="chat-window">
         {activeConversation ? (
@@ -1077,7 +1184,6 @@ export default function Chats() {
                 <span>‹</span>
               </button>
 
-              {/* AVATAR + USER INFO */}
               <div className="header-profile-link">
                 <Link
                   href={
@@ -1231,11 +1337,12 @@ export default function Chats() {
           z-index: 2;
           display: flex;
           flex-direction: column;
-          width: 320px;
-          min-width: 280px;
+          width: var(--conversation-sidebar-width, 320px);
+          min-width: 72px;
+          max-width: 420px;
           height: 100%;
           min-height: 0;
-          flex-shrink: 0;
+          flex: 0 0 auto;
           overflow: hidden;
           background: linear-gradient(145deg, rgba(255,255,255,.045), transparent 45%), rgba(14,16,29,.78);
           border-right: 1px solid var(--chat-line);
@@ -1252,6 +1359,36 @@ export default function Chats() {
           height: 100%;
           background: linear-gradient(to bottom, rgba(151,167,255,.18), transparent 45%, rgba(160,130,220,.12));
           pointer-events: none;
+        }
+
+        /* RESIZER */
+
+        .sidebar-resizer {
+          position: relative;
+          z-index: 10;
+          width: 7px;
+          min-width: 7px;
+          height: 100%;
+          flex: 0 0 7px;
+          display: flex;
+          align-items: stretch;
+          justify-content: center;
+          cursor: col-resize;
+          background: transparent;
+          touch-action: none;
+        }
+
+        .resizer-line {
+          width: 1px;
+          height: 100%;
+          background: rgba(165,175,235,.08);
+          transition: width .15s ease, background .15s ease;
+        }
+
+        .sidebar-resizer:hover .resizer-line {
+          width: 3px;
+          background: rgba(130,153,237,.75);
+          box-shadow: 0 0 10px rgba(130,153,237,.2);
         }
 
         .list-heading {
@@ -1295,6 +1432,7 @@ export default function Chats() {
           background: rgba(130,153,237,.09);
           font-size: 12px;
           font-weight: 700;
+          flex-shrink: 0;
         }
 
         .conversation-items {
@@ -1468,6 +1606,61 @@ export default function Chats() {
           line-height: 1.6;
         }
 
+        /* COLLAPSED SIDEBAR */
+
+        .conversation-list.sidebar-collapsed .list-heading {
+          justify-content: center;
+          padding: 12px 5px;
+        }
+
+        .conversation-list.sidebar-collapsed .list-heading > div {
+          display: none;
+        }
+
+        .conversation-list.sidebar-collapsed .chat-count {
+          min-width: 28px;
+          padding: 0 5px;
+        }
+
+        .conversation-list.sidebar-collapsed .conversation-items {
+          padding: 10px 5px;
+        }
+
+        .conversation-list.sidebar-collapsed .conversation-item {
+          justify-content: center;
+          gap: 0;
+          padding: 8px 3px;
+          min-height: 62px;
+          border-radius: 14px;
+        }
+
+        .conversation-list.sidebar-collapsed .conversation-info,
+        .conversation-list.sidebar-collapsed .conversation-meta {
+          display: none;
+        }
+
+        .conversation-list.sidebar-collapsed .user-avatar {
+          width: 43px;
+          height: 43px;
+          min-width: 43px;
+          border-radius: 14px;
+        }
+
+        .conversation-list.sidebar-collapsed .empty-list {
+          padding: 8px 3px;
+        }
+
+        .conversation-list.sidebar-collapsed .empty-list p,
+        .conversation-list.sidebar-collapsed .empty-list span {
+          display: none;
+        }
+
+        .conversation-list.sidebar-collapsed .empty-icon {
+          width: 42px;
+          height: 42px;
+          margin-bottom: 0;
+        }
+
         /* CHAT WINDOW */
 
         .chat-window {
@@ -1534,8 +1727,6 @@ export default function Chats() {
           height: 1px;
           background: linear-gradient(90deg, transparent, rgba(255,255,255,.13), transparent);
         }
-
-        /* Горизонтальный контейнер: аватар слева, информация справа */
 
         .header-profile-link {
           display: flex !important;
@@ -1637,8 +1828,6 @@ export default function Chats() {
           color: #b4c3ff;
         }
 
-        /* Убираем подчёркивания у ссылок и всех их состояний */
-
         .header-profile-link a,
         .header-profile-link a:hover,
         .header-profile-link a:focus,
@@ -1667,7 +1856,7 @@ export default function Chats() {
           cursor: pointer;
         }
 
-        /* MESSAGES SCROLL AREA */
+        /* MESSAGES */
 
         .messages-container {
           position: relative;
@@ -1864,6 +2053,9 @@ export default function Chats() {
           word-break: break-word;
           box-shadow: inset 0 1px 3px rgba(0,0,0,.12);
           transition: border-color .2s ease, background .2s ease, box-shadow .2s ease;
+          touch-action: manipulation;
+          -webkit-appearance: none;
+          appearance: none;
         }
 
         .message-input::placeholder {
@@ -2008,6 +2200,11 @@ export default function Chats() {
           .conversation-list {
             width: 280px;
             min-width: 250px;
+            max-width: 280px;
+          }
+
+          .sidebar-resizer {
+            display: none;
           }
 
           .messages-container {
@@ -2040,6 +2237,10 @@ export default function Chats() {
             height: 100%;
             min-height: 0;
             border-right: 0;
+          }
+
+          .sidebar-resizer {
+            display: none !important;
           }
 
           .chat-layout.chat-list-open .conversation-list {
@@ -2230,7 +2431,6 @@ export default function Chats() {
             transition: none;
           }
         }
-          
       `}</style>
     </div>
   )

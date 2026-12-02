@@ -4,6 +4,26 @@ import { supabase } from '../lib/supabase'
 import { useRouter } from 'next/router'
 import Link from 'next/link'
 
+// =========================================
+// CHAT ICON
+// =========================================
+
+const ChatIcon = () => (
+  <svg
+    width="23"
+    height="23"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.7"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <rect x="3" y="4" width="18" height="14" rx="4" />
+    <path d="M8 18v3l4-3" />
+  </svg>
+)
+
 export default function Sidebar({ isHovered, setIsHovered }) {
   const [profile, setProfile] = useState(null)
   const [wallet, setWallet] = useState(null)
@@ -126,10 +146,7 @@ export default function Sidebar({ isHovered, setIsHovered }) {
       if (!isActive) return
 
       if (error) {
-        console.error(
-          'Ошибка загрузки непрочитанных сообщений:',
-          error
-        )
+        console.error('Ошибка загрузки непрочитанных сообщений:', error)
         return
       }
 
@@ -138,20 +155,14 @@ export default function Sidebar({ isHovered, setIsHovered }) {
       setUnreadCount(total)
 
       try {
-        localStorage.setItem(
-          'neovoid-unread-count',
-          String(total)
-        )
+        localStorage.setItem('neovoid-unread-count', String(total))
       } catch (error) {
         console.error('Ошибка сохранения счетчика:', error)
       }
     }
 
-    // Сначала показываем сохраненное значение
     try {
-      const savedCount = localStorage.getItem(
-        'neovoid-unread-count'
-      )
+      const savedCount = localStorage.getItem('neovoid-unread-count')
 
       if (savedCount !== null) {
         setUnreadCount(Math.max(0, Number(savedCount) || 0))
@@ -160,10 +171,8 @@ export default function Sidebar({ isHovered, setIsHovered }) {
       console.error('Ошибка чтения счетчика:', error)
     }
 
-    // Загружаем актуальное количество
     loadUnreadCount()
 
-    // Слушаем изменения сообщений в Supabase
     const channel = supabase
       .channel(`sidebar-unread-${currentUserId}`)
       .on(
@@ -179,7 +188,6 @@ export default function Sidebar({ isHovered, setIsHovered }) {
       )
       .subscribe()
 
-    // Слушаем события из chats.js
     const handleUnreadUpdate = (event) => {
       const count = Math.max(
         0,
@@ -189,19 +197,13 @@ export default function Sidebar({ isHovered, setIsHovered }) {
       setUnreadCount(count)
 
       try {
-        localStorage.setItem(
-          'neovoid-unread-count',
-          String(count)
-        )
+        localStorage.setItem('neovoid-unread-count', String(count))
       } catch (error) {
         console.error('Ошибка сохранения счетчика:', error)
       }
     }
 
-    window.addEventListener(
-      'neovoid-unread-count',
-      handleUnreadUpdate
-    )
+    window.addEventListener('neovoid-unread-count', handleUnreadUpdate)
 
     return () => {
       isActive = false
@@ -228,8 +230,9 @@ export default function Sidebar({ isHovered, setIsHovered }) {
 
   const navigation = [
     { href: '/', icon: '⌂', label: 'Главная' },
+    { href: '/chats', icon: <ChatIcon />, label: 'Чаты' },
     { href: '/subscriptions', icon: '◈', label: 'Подписки' },
-    { href: '/chats', icon: '▤', label: 'Чаты' },
+    { href: '/my-posts', icon: '▤', label: 'Мои посты' },
     { href: '/profile', icon: '◉', label: 'Профиль' },
   ]
 
@@ -378,8 +381,9 @@ export default function Sidebar({ isHovered, setIsHovered }) {
           style={{
             display: 'flex',
             flexDirection: 'column',
-            gap: '10px',
+            gap: '8px',
             flexGrow: 1,
+            width: '100%',
           }}
         >
           {navigation.map((item) => (
@@ -388,17 +392,45 @@ export default function Sidebar({ isHovered, setIsHovered }) {
               href={item.href}
               className={`sidebar-link ${isActive(item.href) ? 'active' : ''}`}
               style={{
-                justifyContent: isHovered ? 'flex-start' : 'center',
-                padding: '12px 0',
+                display: 'grid',
+                gridTemplateColumns: isHovered
+                  ? '25px minmax(0, 1fr) auto'
+                  : '1fr',
+                alignItems: 'center',
+                justifyItems: isHovered ? 'start' : 'center',
+                width: '100%',
+                height: '44px',
+                minHeight: '44px',
+                maxHeight: '44px',
+                boxSizing: 'border-box',
+                padding: isHovered ? '0 10px' : '0',
+                border: '1px solid rgba(150, 140, 255, 0.13)',
+                borderRadius: '12px',
+                background: isActive(item.href)
+                  ? 'linear-gradient(110deg, rgba(91, 112, 255, 0.20), rgba(160, 100, 255, 0.16))'
+                  : 'rgba(255,255,255,0.025)',
+                boxShadow: isActive(item.href)
+                  ? '0 0 16px rgba(120, 100, 255, 0.10), inset 0 0 12px rgba(130, 110, 255, 0.06)'
+                  : 'none',
+                color: isActive(item.href)
+                  ? '#c5c0ff'
+                  : 'var(--text-muted)',
+                textDecoration: 'none',
+                transition: 'all 0.25s ease',
               }}
             >
+              {/* ICON */}
               <span
                 style={{
                   position: 'relative',
                   fontSize: '22px',
-                  marginRight: isHovered ? '10px' : 0,
-                  minWidth: '25px',
-                  textAlign: 'center',
+                  width: '25px',
+                  height: '25px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  justifySelf: 'center',
+                  flexShrink: 0,
                 }}
               >
                 {item.icon}
@@ -406,10 +438,22 @@ export default function Sidebar({ isHovered, setIsHovered }) {
                 {item.href === '/chats' && renderBadge()}
               </span>
 
-              <span style={textStyle}>
-                {item.label}
-              </span>
+              {/* LABEL */}
+              {isHovered && (
+                <span
+                  style={{
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    justifySelf: 'start',
+                    color: 'inherit',
+                  }}
+                >
+                  {item.label}
+                </span>
+              )}
 
+              {/* UNREAD COUNT */}
               {isHovered && item.href === '/chats' && unreadCount > 0 && (
                 <span
                   style={{
@@ -487,6 +531,25 @@ export default function Sidebar({ isHovered, setIsHovered }) {
           </Link>
         ))}
       </nav>
+
+      {/* HOVER EFFECTS */}
+      <style jsx global>{`
+        .sidebar-link:hover {
+          border-color: rgba(145, 130, 255, 0.42) !important;
+          background: rgba(120, 110, 255, 0.10) !important;
+          color: #d5d0ff !important;
+          box-shadow: 0 0 15px rgba(120, 100, 255, 0.10) !important;
+          transform: translateX(2px);
+        }
+
+        .sidebar-link.active {
+          border-color: rgba(145, 130, 255, 0.42) !important;
+        }
+
+        .mobile-nav-link.active {
+          color: #b8aaff;
+        }
+      `}</style>
     </div>
   )
 }
