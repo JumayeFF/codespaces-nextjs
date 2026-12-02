@@ -1,7 +1,9 @@
+
 import { useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useRouter } from 'next/router'
 import Link from 'next/link'
+import Image from 'next/image'
 
 export default function Login() {
   const [identifier, setIdentifier] = useState('')
@@ -73,6 +75,17 @@ export default function Login() {
   return (
     <div className="login-page">
       <div className="pandora-card login-card">
+
+        <div className="login-logo">
+          <Image
+            src="/Neovoid/03_Orbit/Logo_On_Light.svg"
+            alt="Neovoid"
+            width={160}
+            height={160}
+            priority
+          />
+        </div>
+
         <h1 className="pandora-title">Вход</h1>
 
         {error && (
