@@ -922,3 +922,113 @@
   box-shadow: none !important;
   outline: none !important;
 }
+/* =========================================
+   LOGIN PAGE
+========================================= */
+
+.login-page {
+  width: 100%;
+  min-height: calc(100vh - 60px);
+  min-height: calc(100dvh - 60px);
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  padding: 20px;
+  box-sizing: border-box;
+}
+
+.login-card {
+  width: 100%;
+  max-width: 420px;
+  box-sizing: border-box;
+}
+
+.login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  width: 100%;
+}
+
+.login-register-text {
+  text-align: center;
+  margin-top: 20px;
+  color: var(--text-muted);
+}
+
+/* =========================================
+   LOGIN — MOBILE
+========================================= */
+
+@media (max-width: 480px) {
+  .login-page {
+    padding: 16px;
+  }
+
+  .login-card {
+    max-width: 100%;
+  }
+
+  .login-form {
+    gap: 16px;
+  }
+}
+.login-page {
+  position: relative;
+  left: calc(var(--sidebar-width, 0px) / -2);
+  width: 100%;
+  max-width: 100%;
+  margin: 0;
+  padding: 20px;
+  box-sizing: border-box;
+  overflow-x: hidden;
+}
+
+.login-card {
+  width: 100%;
+  max-width: 420px;
+  min-width: 0;
+  margin-left: auto;
+  margin-right: auto;
+  box-sizing: border-box;
+}
+
+.login-card * {
+  box-sizing: border-box;
+}
+
+.login-form,
+.login-form input,
+.login-form button {
+  max-width: 100%;
+}
+/* LOGIN — DESKTOP CENTER FIX */
+@media (min-width: 769px) {
+  .login-page {
+    position: relative;
+    left: 0;
+    width: 100%;
+    max-width: 100%;
+    min-height: calc(100vh - 60px);
+    min-height: calc(100dvh - 60px);
+    margin: 0;
+    padding: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    overflow-x: clip;
+  }
+
+  .login-card {
+    position: relative;
+    left: 0;
+    transform: none;
+    margin: 0 auto;
+    width: 100%;
+    max-width: 420px;
+    box-sizing: border-box;
+  }
+}

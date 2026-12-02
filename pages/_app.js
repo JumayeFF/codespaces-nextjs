@@ -137,24 +137,28 @@ export default function App({ Component, pageProps }) {
     }
   }, [userId])
 
+  const sidebarWidth = isHovered ? 250 : 80
+
   return (
-    <div className="app-shell" style={{ display: 'flex' }}>
+    <div className="app-shell" style={{ display: 'flex', width: '100%', minWidth: 0 }}>
       <Sidebar
         isHovered={isHovered}
         setIsHovered={setIsHovered}
       />
 
       <div
-        className="app-main"
-        style={{
-          marginLeft: isHovered ? '250px' : '80px',
-          width: '100%',
-          transition: 'margin 0.3s ease',
-        }}
-      >
+  className="app-main"
+  style={{
+    marginLeft: `${sidebarWidth}px`,
+    width: `calc(100% - ${sidebarWidth}px)`,
+    minWidth: 0,
+    boxSizing: 'border-box',
+    transition: 'margin 0.3s ease, width 0.3s ease',
+  }}
+>
         <Header isHovered={isHovered} />
 
-        <div style={{ paddingTop: '60px' }}>
+        <div style={{ paddingTop: '60px', minWidth: 0 }}>
           <Component {...pageProps} />
         </div>
       </div>
