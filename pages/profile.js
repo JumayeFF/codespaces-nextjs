@@ -7,29 +7,47 @@ export default function Profile() {
   const [user, setUser] = useState(null)
   const [profile, setProfile] = useState(null)
   const [wallet, setWallet] = useState(null)
+  const [creatorProfile, setCreatorProfile] = useState(null)
 
   const [displayName, setDisplayName] = useState('')
   const [username, setUsername] = useState('')
+
+  const [creatorName, setCreatorName] = useState('')
+  const [creatorCategory, setCreatorCategory] = useState('')
 
   const [theme, setTheme] = useState('dark')
 
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [creatorLoading, setCreatorLoading] = useState(false)
+
   const [message, setMessage] = useState({ text: '', type: '' })
+  const [creatorMessage, setCreatorMessage] = useState({
+    text: '',
+    type: '',
+  })
 
   const router = useRouter()
 
-  // Загружаем сохранённую тему
+  // Загрузка сохранённой темы
   useEffect(() => {
-    const savedTheme = localStorage.getItem('neovoid-theme') || 'dark'
-    setTheme(savedTheme)
+    try {
+      const savedTheme = localStorage.getItem('neovoid-theme') || 'dark'
+      setTheme(savedTheme)
+    } catch (error) {
+      console.error('Ошибка загрузки темы:', error)
+    }
   }, [])
 
   // Изменение темы
   const handleThemeChange = (newTheme) => {
     setTheme(newTheme)
 
-    localStorage.setItem('neovoid-theme', newTheme)
+    try {
+      localStorage.setItem('neovoid-theme', newTheme)
+    } catch (error) {
+      console.error('Ошибка сохранения темы:', error)
+    }
 
     window.dispatchEvent(
       new CustomEvent('neovoid-theme-change', {
@@ -38,7 +56,7 @@ export default function Profile() {
     )
   }
 
-  // Загрузка профиля
+  // Загрузка данных
   useEffect(() => {
     let isActive = true
 
@@ -58,33 +76,69 @@ export default function Profile() {
 
         setUser(authUser)
 
-        const { data: profileData, error: profileError } = await supabase
-          .from('profiles')
-          .select('*')
-          .eq('id', authUser.id)
-          .single()
+        const [
+          profileResult,
+          walletResult,
+          creatorResult,
+        ] = await Promise.all([
+          supabase
+            .from('profiles')
+            .select('*')
+            .eq('id', authUser.id)
+            .maybeSingle(),
+
+          supabase
+            .from('wallets')
+            .select('*')
+            .eq('user_id', authUser.id)
+            .maybeSingle(),
+
+          supabase
+            .from('creator_profiles')
+            .select(
+              'id, creator_name, category, verification_status, monetization_enabled'
+            )
+            .eq('user_id', authUser.id)
+            .maybeSingle(),
+        ])
 
         if (!isActive) return
 
-        if (profileError) {
-          console.error('Ошибка загрузки профиля:', profileError)
+        if (profileResult.error) {
+          console.error('Ошибка загрузки профиля:', profileResult.error)
         }
 
-        const { data: walletData } = await supabase
-          .from('wallets')
-          .select('*')
-          .eq('user_id', authUser.id)
-          .maybeSingle()
+        if (walletResult.error) {
+          console.error('Ошибка загрузки кошелька:', walletResult.error)
+        }
 
-        if (!isActive) return
+        if (creatorResult.error) {
+          console.error(
+            'Ошибка загрузки профиля автора:',
+            creatorResult.error
+          )
+        }
+
+        const profileData = profileResult.data
+        const creatorData = creatorResult.data
 
         setProfile(profileData)
-        setWallet(walletData)
+        setWallet(walletResult.data)
+        setCreatorProfile(creatorData)
 
         setDisplayName(profileData?.display_name || '')
         setUsername(profileData?.username || '')
+
+        setCreatorName(
+          creatorData?.creator_name ||
+          profileData?.display_name ||
+          ''
+        )
+
+        setCreatorCategory(creatorData?.category || '')
+
       } catch (error) {
-        console.error('Ошибка:', error)
+        console.error('Ошибка загрузки:', error)
       } finally {
         if (isActive) setLoading(false)
       }
@@ -97,7 +151,7 @@ export default function Profile() {
     }
   }, [router])
 
-  // Сохранение настроек профиля
+  // Сохранение личного профиля
   const handleSave = async (event) => {
     event.preventDefault()
 
@@ -184,6 +238,89 @@ export default function Profile() {
     }
   }
 
+  // Создание заявки автора
+  const handleCreatorRequest = async (event) => {
+    event.preventDefault()
+
+    if (!user) {
+      setCreatorMessage({
+        text: 'Необходимо авторизоваться.',
+        type: 'error',
+      })
+      return
+    }
+
+    const cleanName = creatorName.trim()
+    const cleanCategory = creatorCategory.trim()
+
+    if (cleanName.length < 2 || cleanName.length > 80) {
+      setCreatorMessage({
+        text: 'Имя автора должно содержать от 2 до 80 символов.',
+        type: 'error',
+      })
+      return
+    }
+
+    if (!cleanCategory) {
+      setCreatorMessage({
+        text: 'Укажите категорию автора.',
+        type: 'error',
+      })
+      return
+    }
+
+    setCreatorLoading(true)
+    setCreatorMessage({ text: '', type: '' })
+
+    try {
+      const { data, error } = await supabase.rpc(
+        'request_creator_profile',
+        {
+          p_creator_name: cleanName,
+          p_category: cleanCategory,
+        }
+      )
+
+      if (error) {
+        setCreatorMessage({
+          text: 'Не удалось отправить заявку: ' + error.message,
+          type: 'error',
+        })
+        return
+      }
+
+      if (!data?.success) {
+        setCreatorMessage({
+          text: data?.message || 'Не удалось создать профиль автора.',
+          type: 'error',
+        })
+        return
+      }
+
+      setCreatorProfile({
+        id: data.creator_profile_id,
+        creator_name: data.creator_name,
+        category: cleanCategory,
+        verification_status: data.verification_status,
+        monetization_enabled: data.monetization_enabled,
+      })
+
+      setCreatorMessage({
+        text: 'Профиль автора создан. Заявка ожидает проверки.',
+        type: 'success',
+      })
+
+    } catch (error) {
+      setCreatorMessage({
+        text: 'Неожиданная ошибка: ' +
+          (error?.message || 'Попробуйте позже'),
+        type: 'error',
+      })
+    } finally {
+      setCreatorLoading(false)
+    }
+  }
+
   // Выход из аккаунта
   const handleSignOut = async () => {
     const { error } = await supabase.auth.signOut()
@@ -207,6 +344,8 @@ export default function Profile() {
     )
   }
 
+  const creatorStatus = creatorProfile?.verification_status
+
   return (
     <div className="profile-page">
 
@@ -225,7 +364,7 @@ export default function Profile() {
 
           <div className="profile-balance">
             <p>Баланс</p>
-            <div>{wallet?.balance || 0} TMT</div>
+            <div>{wallet?.balance ?? 0} TMT</div>
           </div>
 
         </div>
@@ -293,7 +432,7 @@ export default function Profile() {
 
         </form>
 
-        {/* Выбор темы */}
+        {/* Оформление */}
         <div className="profile-settings-divider" />
 
         <div className="theme-settings">
@@ -302,6 +441,7 @@ export default function Profile() {
               <h3>Оформление</h3>
               <p>Выберите внешний вид NEOVOID</p>
             </div>
+
             <span className="theme-settings-icon">◐</span>
           </div>
 
@@ -356,6 +496,137 @@ export default function Profile() {
 
         <div className="profile-settings-divider" />
 
+        {/* Монетизация */}
+        <section className="creator-settings">
+
+          <div className="creator-heading">
+            <div>
+              <h2>Монетизация</h2>
+              <p>Создайте страницу автора и получайте доход от подписчиков</p>
+            </div>
+
+            <span className="creator-heading-icon">✦</span>
+          </div>
+
+          {creatorMessage.text && (
+            <div className={`profile-message ${creatorMessage.type}`}>
+              {creatorMessage.text}
+            </div>
+          )}
+
+          {!creatorProfile ? (
+            <form
+              className="creator-request-form"
+              onSubmit={handleCreatorRequest}
+            >
+              <div className="creator-info-note">
+                Каждый пользователь NEOVOID может стать автором.
+                После подачи заявки администрация проверит профиль.
+              </div>
+
+              <div className="profile-field">
+                <label>Имя автора</label>
+
+                <input
+                  type="text"
+                  className="pandora-input"
+                  value={creatorName}
+                  onChange={(e) => setCreatorName(e.target.value)}
+                  placeholder="Например, Neovoid Studio"
+                  minLength={2}
+                  maxLength={80}
+                  required
+                />
+              </div>
+
+              <div className="profile-field">
+                <label>Категория</label>
+
+                <input
+                  type="text"
+                  className="pandora-input"
+                  value={creatorCategory}
+                  onChange={(e) => setCreatorCategory(e.target.value)}
+                  placeholder="Например, Дизайн, Музыка, Образование"
+                  maxLength={100}
+                  required
+                />
+              </div>
+
+              <button
+                type="submit"
+                className="pandora-button creator-submit-button"
+                disabled={creatorLoading}
+              >
+                {creatorLoading
+                  ? 'Отправка заявки...'
+                  : 'Стать автором'}
+              </button>
+            </form>
+          ) : (
+            <div className="creator-status-card">
+
+              <div className="creator-status-top">
+                <div>
+                  <span className="creator-status-label">
+                    Профиль автора
+                  </span>
+
+                  <h3>{creatorProfile.creator_name}</h3>
+                  <p>{creatorProfile.category}</p>
+                </div>
+
+                <span className={`creator-status-badge ${creatorStatus || ''}`}>
+                  {creatorStatus === 'pending'
+                    ? 'На проверке'
+                    : creatorStatus === 'verified'
+                    ? 'Подтверждён'
+                    : creatorStatus === 'rejected'
+                    ? 'Отклонён'
+                    : 'Неизвестный статус'}
+                </span>
+              </div>
+
+              {creatorStatus === 'pending' && (
+                <div className="creator-status-description">
+                  Заявка отправлена. После проверки администрацией
+                  здесь появятся дальнейшие настройки.
+                </div>
+              )}
+
+              {creatorStatus === 'rejected' && (
+                <div className="creator-status-description rejected">
+                  Заявка отклонена. Для уточнения причины обратитесь
+                  к администрации NEOVOID.
+                </div>
+              )}
+
+              {creatorStatus === 'verified' && (
+                <div className="creator-status-description">
+                  Ваш профиль автора подтверждён.
+
+                  {creatorProfile.monetization_enabled ? (
+                    <p className="creator-enabled-text">
+                      Монетизация активна. Следующий этап —
+                      настройка тарифов подписки.
+                    </p>
+                  ) : (
+                    <p>
+                      Профиль подтверждён. Ожидайте включения
+                      монетизации администрацией.
+                    </p>
+                  )}
+                </div>
+              )}
+
+            </div>
+          )}
+
+        </section>
+
+        <div className="profile-settings-divider" />
+
+        {/* Выход */}
         <button
           onClick={handleSignOut}
           className="profile-logout-button"
@@ -365,392 +636,6 @@ export default function Profile() {
         </button>
 
       </div>
-
-      <style jsx>{`
-        .profile-page {
-          min-height: 100vh;
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          padding: 50px 16px;
-          gap: 20px;
-        }
-
-        .profile-page :global(.pandora-card) {
-          width: 100%;
-          max-width: 600px;
-          box-sizing: border-box;
-        }
-
-        .profile-loading {
-          color: var(--blue);
-          text-align: center;
-          margin-top: 20vh;
-        }
-
-        .profile-main-card {
-          padding: 24px;
-        }
-
-        .profile-main-info {
-          display: flex;
-          align-items: center;
-          gap: 16px;
-        }
-
-        .profile-avatar {
-          width: 76px;
-          height: 76px;
-          flex: 0 0 76px;
-          border-radius: 22px;
-          background: linear-gradient(135deg, #8299ed, #9a83cf 55%, #6e75b9);
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          font-size: 30px;
-          font-weight: 800;
-          color: white;
-          box-shadow: 0 0 20px rgba(130, 153, 237, .25);
-        }
-
-        .profile-identity {
-          min-width: 0;
-          flex: 1;
-        }
-
-        .profile-identity h2 {
-          margin: 0 0 5px;
-          color: var(--text-main);
-          font-size: 20px;
-          overflow-wrap: anywhere;
-        }
-
-        .profile-identity p {
-          margin: 0;
-          color: var(--text-muted);
-          font-size: 14px;
-        }
-
-        .profile-balance {
-          text-align: right;
-          flex-shrink: 0;
-        }
-
-        .profile-balance p {
-          margin: 0 0 5px;
-          color: var(--text-muted);
-          font-size: 11px;
-          text-transform: uppercase;
-        }
-
-        .profile-balance div {
-          font-size: 21px;
-          font-weight: 800;
-          color: var(--blue);
-        }
-
-        .profile-settings-card {
-          padding: 24px;
-        }
-
-        .profile-section-heading {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          margin-bottom: 24px;
-        }
-
-        .profile-section-heading h2 {
-          margin: 0 0 5px;
-          font-size: 19px;
-          color: var(--text-main);
-        }
-
-        .profile-section-heading p {
-          margin: 0;
-          font-size: 12px;
-          color: var(--text-muted);
-        }
-
-        .settings-icon,
-        .theme-settings-icon {
-          width: 42px;
-          height: 42px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          border-radius: 14px;
-          background: var(--blue-soft);
-          color: var(--blue);
-          font-size: 21px;
-        }
-
-        .profile-settings-form {
-          display: flex;
-          flex-direction: column;
-          gap: 20px;
-        }
-
-        .profile-field label {
-          display: block;
-          margin-bottom: 8px;
-          color: var(--text-muted);
-          font-size: 13px;
-        }
-
-        .profile-field :global(.pandora-input) {
-          width: 100%;
-          box-sizing: border-box;
-        }
-
-        .profile-link-preview {
-          margin: 7px 0 0;
-          font-size: 12px;
-          color: var(--text-muted);
-          overflow-wrap: anywhere;
-        }
-
-        .profile-save-button {
-          margin-top: 5px;
-          width: 100%;
-        }
-
-        .profile-message {
-          padding: 12px;
-          border-radius: 10px;
-          margin-bottom: 20px;
-          font-size: 13px;
-          overflow-wrap: anywhere;
-        }
-
-        .profile-message.error {
-          background: rgba(255, 77, 77, .1);
-          color: #ff7777;
-          border: 1px solid rgba(255, 77, 77, .35);
-        }
-
-        .profile-message.success {
-          background: rgba(100, 210, 160, .1);
-          color: #83d6ae;
-          border: 1px solid rgba(100, 210, 160, .35);
-        }
-
-        .profile-settings-divider {
-          height: 1px;
-          background: var(--border);
-          margin: 26px 0 20px;
-        }
-
-        .theme-settings {
-          display: flex;
-          flex-direction: column;
-          gap: 18px;
-        }
-
-        .theme-settings-heading {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-        }
-
-        .theme-settings-heading h3 {
-          margin: 0 0 5px;
-          color: var(--text-main);
-          font-size: 15px;
-          font-weight: 800;
-        }
-
-        .theme-settings-heading p {
-          margin: 0;
-          color: var(--text-muted);
-          font-size: 12px;
-        }
-
-        .theme-options {
-          display: grid;
-          grid-template-columns: 1fr 1fr;
-          gap: 12px;
-        }
-
-        .theme-option {
-          display: flex;
-          align-items: center;
-          gap: 11px;
-          min-width: 0;
-          padding: 12px;
-          border: 1px solid var(--border);
-          border-radius: 15px;
-          background: var(--bg-card);
-          color: var(--text-main);
-          text-align: left;
-          cursor: pointer;
-          transition: .2s ease;
-        }
-
-        .theme-option:hover {
-          border-color: var(--border-hover);
-          transform: translateY(-2px);
-        }
-
-        .theme-option.selected {
-          border-color: var(--blue);
-          background: var(--blue-soft);
-          box-shadow: 0 0 0 2px var(--blue-soft);
-        }
-
-        .theme-preview {
-          width: 43px;
-          height: 43px;
-          flex-shrink: 0;
-          padding: 7px;
-          display: flex;
-          flex-direction: column;
-          gap: 4px;
-          border-radius: 10px;
-          overflow: hidden;
-        }
-
-        .dark-preview {
-          background: #0c0e18;
-          border: 1px solid #343953;
-        }
-
-        .dark-preview span {
-          height: 6px;
-          border-radius: 4px;
-          background: #8299ed;
-        }
-
-        .dark-preview span:nth-child(2) {
-          width: 75%;
-          background: #9a83cf;
-        }
-
-        .dark-preview span:nth-child(3) {
-          width: 55%;
-          background: #424a70;
-        }
-
-        .light-preview {
-          background: #f0f2fa;
-          border: 1px solid #d5d9e8;
-        }
-
-        .light-preview span {
-          height: 6px;
-          border-radius: 4px;
-          background: #8299ed;
-        }
-
-        .light-preview span:nth-child(2) {
-          width: 75%;
-          background: #9a83cf;
-        }
-
-        .light-preview span:nth-child(3) {
-          width: 55%;
-          background: #c4c9dc;
-        }
-
-        .theme-option-info {
-          display: flex;
-          flex-direction: column;
-          gap: 3px;
-          min-width: 0;
-          flex: 1;
-        }
-
-        .theme-option-info strong {
-          font-size: 12px;
-        }
-
-        .theme-option-info small {
-          color: var(--text-muted);
-          font-size: 10px;
-        }
-
-        .theme-check {
-          width: 19px;
-          height: 19px;
-          flex-shrink: 0;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          border: 1px solid var(--border-hover);
-          border-radius: 50%;
-          color: white;
-          font-size: 11px;
-        }
-
-        .theme-option.selected .theme-check {
-          background: var(--blue);
-          border-color: var(--blue);
-        }
-
-        .profile-logout-button {
-          width: 100%;
-          padding: 13px;
-          border-radius: 12px;
-          border: 1px solid rgba(255, 77, 77, .4);
-          background: rgba(255, 77, 77, .08);
-          color: #ff7777;
-          font-size: 14px;
-          font-weight: 700;
-          cursor: pointer;
-          transition: .2s;
-        }
-
-        .profile-logout-button:hover {
-          background: rgba(255, 77, 77, .16);
-        }
-
-        .profile-logout-button span {
-          margin-right: 8px;
-        }
-
-        @media (max-width: 480px) {
-          .profile-page {
-            padding: 24px 12px 100px;
-          }
-
-          .profile-main-card,
-          .profile-settings-card {
-            padding: 18px;
-          }
-
-          .profile-main-info {
-            gap: 12px;
-          }
-
-          .profile-avatar {
-            width: 58px;
-            height: 58px;
-            flex-basis: 58px;
-            border-radius: 17px;
-            font-size: 24px;
-          }
-
-          .profile-identity h2 {
-            font-size: 16px;
-          }
-
-          .profile-identity p {
-            font-size: 12px;
-          }
-
-          .profile-balance div {
-            font-size: 16px;
-          }
-
-          .profile-balance p {
-            font-size: 10px;
-          }
-
-          .theme-options {
-            grid-template-columns: 1fr;
-          }
-        }
-      `}</style>
     </div>
   )
 }

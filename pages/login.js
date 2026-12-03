@@ -77,14 +77,24 @@ export default function Login() {
       <div className="pandora-card login-card">
 
         <div className="login-logo">
-          <Image
-            src="/Neovoid/03_Orbit/Logo_On_Light.svg"
-            alt="Neovoid"
-            width={160}
-            height={160}
-            priority
-          />
-        </div>
+  <Image
+    src="/Neovoid/03_Orbit/Logo_On_Light.svg"
+    alt="Neovoid"
+    width={160}
+    height={160}
+    priority
+    className="login-logo-light"
+  />
+
+  <Image
+    src="/Neovoid/03_Orbit/Logo_On_Dark.svg"
+    alt="Neovoid"
+    width={160}
+    height={160}
+    priority
+    className="login-logo-dark"
+  />
+</div>
 
         <h1 className="pandora-title">Вход</h1>
 

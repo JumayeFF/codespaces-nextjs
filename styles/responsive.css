@@ -470,3 +470,80 @@
     display: none;
   }
 }
+
+/* =========================================
+   SUBSCRIPTIONS — RESPONSIVE
+========================================= */
+
+@media (max-width: 1000px) {
+  .subscriptions-container {
+    max-width: 920px;
+  }
+
+  .subscriptions-layout {
+    grid-template-columns: minmax(0, 1fr) 255px;
+    gap: 17px;
+  }
+
+  .subscriptions-sidebar {
+    padding: 16px;
+  }
+}
+
+@media (max-width: 768px) {
+  .subscriptions-layout {
+    display: flex;
+    flex-direction: column;
+    gap: 25px;
+  }
+
+  .subscriptions-sidebar {
+    position: static;
+    order: 0;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 17px;
+  }
+
+  .subscriptions-feed {
+    order: 1;
+    width: 100%;
+  }
+
+  .subscriptions-following-list {
+    max-height: 300px;
+  }
+
+  .subscriptions-sidebar-heading {
+    margin-bottom: 12px;
+  }
+
+  .subscription-author {
+    padding: 9px;
+  }
+}
+
+@media (max-width: 480px) {
+  .subscriptions-sidebar {
+    padding: 14px;
+    border-radius: 17px;
+  }
+
+  .subscriptions-sidebar-heading h2 {
+    font-size: 14px;
+  }
+
+  .subscription-author-avatar {
+    width: 37px;
+    height: 37px;
+    border-radius: 12px;
+  }
+
+  .subscription-author-name {
+    font-size: 11px;
+  }
+
+  .subscription-author-username {
+    font-size: 9px;
+  }
+}
