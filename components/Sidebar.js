@@ -43,12 +43,20 @@ const ProfileIcon = () => (
   </svg>
 )
 
+const AdminIcon = () => (
+  <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7l8-4z" />
+    <path d="M9 12l2 2 4-4" />
+  </svg>
+)
+
 export default function Sidebar({ isHovered, setIsHovered }) {
   const [profile, setProfile] = useState(null)
   const [wallet, setWallet] = useState(null)
   const [isAuthenticated, setIsAuthenticated] = useState(false)
   const [currentUserId, setCurrentUserId] = useState(null)
   const [unreadCount, setUnreadCount] = useState(0)
+  const [isAdmin, setIsAdmin] = useState(false)
 
   const router = useRouter()
 
@@ -60,34 +68,43 @@ export default function Sidebar({ isHovered, setIsHovered }) {
     let isActive = true
 
     const loadUserData = async (userId) => {
-      const [profileResult, walletResult] = await Promise.all([
-        supabase
-          .from('profiles')
-          .select('*')
-          .eq('id', userId)
-          .maybeSingle(),
+  const [profileResult, walletResult, adminResult] = await Promise.all([
+    supabase
+      .from('profiles')
+      .select('*')
+      .eq('id', userId)
+      .maybeSingle(),
 
-        supabase
-          .from('wallets')
-          .select('*')
-          .eq('user_id', userId)
-          .maybeSingle(),
-      ])
+    supabase
+      .from('wallets')
+      .select('*')
+      .eq('user_id', userId)
+      .maybeSingle(),
 
-      if (!isActive) return
+    supabase.rpc('is_admin'),
+  ])
 
-      if (profileResult.error) {
-        console.error('Profile error:', profileResult.error)
-      } else {
-        setProfile(profileResult.data)
-      }
+  if (!isActive) return
 
-      if (walletResult.error) {
-        console.error('Wallet error:', walletResult.error)
-      } else {
-        setWallet(walletResult.data)
-      }
-    }
+  if (profileResult.error) {
+    console.error('Profile error:', profileResult.error)
+  } else {
+    setProfile(profileResult.data)
+  }
+
+  if (walletResult.error) {
+    console.error('Wallet error:', walletResult.error)
+  } else {
+    setWallet(walletResult.data)
+  }
+
+  if (adminResult.error) {
+    console.error('Admin check error:', adminResult.error)
+    setIsAdmin(false)
+  } else {
+    setIsAdmin(adminResult.data === true)
+  }
+}
 
     const checkUser = async () => {
       const { data, error } = await supabase.auth.getSession()
@@ -114,6 +131,7 @@ export default function Sidebar({ isHovered, setIsHovered }) {
         setProfile(null)
         setWallet(null)
         setUnreadCount(0)
+        setIsAdmin(false)
       }
     }
 
@@ -241,12 +259,22 @@ export default function Sidebar({ isHovered, setIsHovered }) {
   }
 
   const navigation = [
-    { href: '/', icon: <HomeIcon />, label: 'Главная' },
-    { href: '/chats', icon: <ChatIcon />, label: 'Чаты' },
-    { href: '/subscriptions', icon: <SubscriptionsIcon />, label: 'Подписки' },
-    { href: '/my-posts', icon: <PostsIcon />, label: 'Мои посты' },
-    { href: '/profile', icon: <ProfileIcon />, label: 'Профиль' },
-  ]
+  { href: '/', icon: <HomeIcon />, label: 'Главная' },
+  { href: '/chats', icon: <ChatIcon />, label: 'Чаты' },
+  { href: '/subscriptions', icon: <SubscriptionsIcon />, label: 'Подписки' },
+  { href: '/my-posts', icon: <PostsIcon />, label: 'Мои посты' },
+  { href: '/profile', icon: <ProfileIcon />, label: 'Профиль' },
+
+  ...(isAdmin
+    ? [
+        {
+          href: '/admin',
+          icon: <AdminIcon />,
+          label: 'Админ-панель',
+        },
+      ]
+    : []),
+]
 
   const isActive = (href) => {
     if (href === '/') return router.pathname === '/'

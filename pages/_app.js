@@ -10,6 +10,7 @@ import '../styles/home.css'
 import '../styles/chat.css'
 import '../styles/responsive.css'
 import '../styles/admin.css'
+import '../styles/my-posts.css'
 
 import Sidebar from '../components/Sidebar'
 import Header from '../components/Header'

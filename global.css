@@ -2164,3 +2164,303 @@ button {
     border-top-color: var(--border);
   }
 }
+/* =========================================
+   NEOVOID — CREATOR TIER ACTIONS
+========================================= */
+
+.creator-tier-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.creator-tier-edit-button,
+.creator-tier-archive-button,
+.creator-tier-restore-button {
+  min-height: 40px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: 0.25s ease;
+}
+
+/* Редактировать */
+
+.creator-tier-edit-button {
+  flex: 1;
+  color: #e0e6ff;
+  background: linear-gradient(
+    110deg,
+    rgba(111, 137, 213, 0.38),
+    rgba(143, 119, 195, 0.32)
+  );
+  border: 1px solid rgba(145, 163, 226, 0.28);
+}
+
+.creator-tier-edit-button:hover:not(:disabled) {
+  background: rgba(130, 153, 237, 0.28);
+  border-color: rgba(145, 163, 226, 0.5);
+  transform: translateY(-2px);
+}
+
+/* В архив */
+
+.creator-tier-archive-button {
+  color: #e5a0ae;
+  background: rgba(220, 130, 150, 0.08);
+  border: 1px solid rgba(220, 130, 150, 0.25);
+}
+
+.creator-tier-archive-button:hover:not(:disabled) {
+  background: rgba(220, 130, 150, 0.16);
+  border-color: rgba(220, 130, 150, 0.5);
+  transform: translateY(-2px);
+}
+
+/* Восстановить */
+
+.creator-tier-restore-button {
+  color: #9bd9b5;
+  background: rgba(75, 180, 120, 0.09);
+  border: 1px solid rgba(75, 180, 120, 0.25);
+}
+
+.creator-tier-restore-button:hover:not(:disabled) {
+  background: rgba(75, 180, 120, 0.17);
+  border-color: rgba(75, 180, 120, 0.5);
+  transform: translateY(-2px);
+}
+
+/* Состояние кнопок */
+
+.creator-tier-edit-button:disabled,
+.creator-tier-archive-button:disabled,
+.creator-tier-restore-button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+}
+
+/* Светлая тема */
+
+:root[data-theme="light"] .creator-tier-edit-button {
+  color: #586da9;
+  background: rgba(116, 137, 207, 0.10);
+  border-color: rgba(116, 137, 207, 0.25);
+}
+
+:root[data-theme="light"] .creator-tier-archive-button {
+  color: #b65f76;
+  background: rgba(199, 111, 133, 0.08);
+}
+
+:root[data-theme="light"] .creator-tier-restore-button {
+  color: #32865a;
+  background: rgba(75, 180, 120, 0.08);
+}
+
+/* Мобильная адаптация */
+
+@media (max-width: 480px) {
+  .creator-tier-actions {
+    flex-direction: column;
+  }
+
+  .creator-tier-edit-button,
+  .creator-tier-archive-button,
+  .creator-tier-restore-button {
+    width: 100%;
+    min-height: 43px;
+  }
+}
+/* =========================================
+   CREATOR TIERS — TYPOGRAPHY
+========================================= */
+
+.creator-tier-card {
+  padding: 22px 24px;
+  margin-bottom: 16px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  box-shadow: var(--glass-shadow);
+}
+
+/* Уровень и название — самый крупный текст */
+
+.creator-tier-card-heading {
+  margin-bottom: 9px;
+}
+
+.creator-tier-title {
+  margin: 0;
+  color: var(--text-main);
+  font-size: 21px;
+  font-weight: 800;
+  line-height: 1.4;
+  letter-spacing: -0.5px;
+  overflow-wrap: anywhere;
+}
+
+/* Цена — средний размер */
+
+.creator-tier-price-line {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 15px;
+}
+
+.creator-tier-price-line strong {
+  color: var(--blue);
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.creator-tier-price-line span {
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* Преимущества — самый маленький текст */
+
+.creator-tier-benefits {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin: 0;
+  padding: 13px 0 0 17px;
+  border-top: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.creator-tier-benefits li {
+  padding-left: 3px;
+  overflow-wrap: anywhere;
+}
+
+/* Кнопки */
+
+.creator-tier-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.creator-tier-edit-button,
+.creator-tier-archive-button,
+.creator-tier-restore-button {
+  min-height: 40px;
+  padding: 10px 16px;
+  border-radius: 11px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: 0.25s ease;
+}
+
+.creator-tier-edit-button {
+  flex: 1;
+  color: #e0e6ff;
+  background: linear-gradient(
+    110deg,
+    rgba(111, 137, 213, 0.38),
+    rgba(143, 119, 195, 0.32)
+  );
+  border: 1px solid rgba(145, 163, 226, 0.28);
+}
+
+.creator-tier-edit-button:hover:not(:disabled) {
+  background: rgba(130, 153, 237, 0.28);
+  transform: translateY(-2px);
+}
+
+.creator-tier-archive-button {
+  color: #e5a0ae;
+  background: rgba(220, 130, 150, 0.08);
+  border: 1px solid rgba(220, 130, 150, 0.25);
+}
+
+.creator-tier-archive-button:hover:not(:disabled) {
+  background: rgba(220, 130, 150, 0.16);
+}
+
+.creator-tier-restore-button {
+  color: #9bd9b5;
+  background: rgba(75, 180, 120, 0.09);
+  border: 1px solid rgba(75, 180, 120, 0.25);
+}
+
+.creator-tier-restore-button:disabled,
+.creator-tier-edit-button:disabled,
+.creator-tier-archive-button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Светлая тема */
+
+:root[data-theme="light"] .creator-tier-title {
+  color: #343a52;
+}
+
+:root[data-theme="light"] .creator-tier-price-line strong {
+  color: #7185c7;
+}
+
+:root[data-theme="light"] .creator-tier-benefits {
+  color: #68718a;
+}
+
+:root[data-theme="light"] .creator-tier-edit-button {
+  color: #586da9;
+  background: rgba(116, 137, 207, 0.10);
+  border-color: rgba(116, 137, 207, 0.25);
+}
+
+:root[data-theme="light"] .creator-tier-archive-button {
+  color: #b65f76;
+}
+
+:root[data-theme="light"] .creator-tier-restore-button {
+  color: #32865a;
+}
+
+/* Мобильная версия */
+
+@media (max-width: 480px) {
+  .creator-tier-card {
+    padding: 17px;
+  }
+
+  .creator-tier-title {
+    font-size: 18px;
+  }
+
+  .creator-tier-price-line strong {
+    font-size: 16px;
+  }
+
+  .creator-tier-benefits {
+    font-size: 11px;
+  }
+
+  .creator-tier-actions {
+    flex-direction: column;
+  }
+
+  .creator-tier-edit-button,
+  .creator-tier-archive-button,
+  .creator-tier-restore-button {
+    width: 100%;
+    min-height: 43px;
+  }
+}

@@ -8,6 +8,7 @@ export default function Home() {
   const [posts, setPosts] = useState([])
   const [profiles, setProfiles] = useState({})
   const [likes, setLikes] = useState([])
+  const [postAccess, setPostAccess] = useState({})
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [likeLoading, setLikeLoading] = useState(null)
@@ -17,7 +18,6 @@ export default function Home() {
     setError('')
 
     try {
-      // Получаем сессию. Гость — допустимое состояние.
       const { data: sessionData, error: sessionError } =
         await supabase.auth.getSession()
 
@@ -26,7 +26,6 @@ export default function Home() {
       const currentUser = sessionData?.session?.user || null
       setUser(currentUser)
 
-      // Загружаем публичные публикации.
       const { data: postsData, error: postsError } = await supabase
         .from('posts')
         .select('*')
@@ -39,17 +38,20 @@ export default function Home() {
       const loadedPosts = postsData || []
       setPosts(loadedPosts)
 
+      if (loadedPosts.length === 0) {
+        setProfiles({})
+        setLikes([])
+        setPostAccess({})
+        return
+      }
+
       const authorIds = [
         ...new Set(loadedPosts.map(post => post.user_id))
       ]
 
-      if (authorIds.length === 0) {
-        setProfiles({})
-        setLikes([])
-        return
-      }
+      const postIds = loadedPosts.map(post => post.id)
 
-      // Загружаем профили.
+      // Профили авторов
       const { data: profilesData, error: profilesError } =
         await supabase
           .from('profiles')
@@ -68,9 +70,7 @@ export default function Home() {
 
       setProfiles(profilesMap)
 
-      // Загружаем лайки.
-      const postIds = loadedPosts.map(post => post.id)
-
+      // Лайки
       const { data: likesData, error: likesError } = await supabase
         .from('likes')
         .select('*')
@@ -81,6 +81,137 @@ export default function Home() {
       }
 
       setLikes(likesData || [])
+
+      // Бесплатные публикации доступны всем.
+      const accessMap = {}
+
+      loadedPosts.forEach(post => {
+        if (post.access_type !== 'tiers') {
+          accessMap[post.id] = {
+            allowed: true,
+            tierNames: []
+          }
+        }
+      })
+
+      // Гостю не нужно проверять подписки.
+      if (!currentUser) {
+        loadedPosts.forEach(post => {
+          if (post.access_type === 'tiers') {
+            accessMap[post.id] = {
+              allowed: false,
+              tierNames: []
+            }
+          }
+        })
+
+        setPostAccess(accessMap)
+        return
+      }
+
+      // Назначенные публикациям тарифы
+      const { data: postTiers, error: postTiersError } =
+        await supabase
+          .from('post_tier_access')
+          .select('post_id, tier_id, creator_id')
+          .in('post_id', postIds)
+
+      if (postTiersError) throw postTiersError
+
+      const requiredTierIds = [
+        ...new Set((postTiers || []).map(item => item.tier_id))
+      ]
+
+      // Получаем информацию о тарифах, назначенных публикациям.
+      const { data: requiredTiers, error: requiredTiersError } =
+        requiredTierIds.length
+          ? await supabase
+              .from('creator_membership_tiers')
+              .select('id, creator_id, tier_name, sort_order')
+              .in('id', requiredTierIds)
+          : { data: [], error: null }
+
+      if (requiredTiersError) throw requiredTiersError
+
+      const requiredTierMap = {}
+
+      ;(requiredTiers || []).forEach(tier => {
+        requiredTierMap[tier.id] = tier
+      })
+
+      // Активные подписки текущего пользователя
+      const now = new Date().toISOString()
+
+      const { data: memberships, error: membershipsError } =
+        await supabase
+          .from('creator_memberships')
+          .select('subscriber_id, creator_id, tier_id, status, current_period_end')
+          .eq('subscriber_id', currentUser.id)
+          .eq('status', 'active')
+          .or(`current_period_end.is.null,current_period_end.gt.${now}`)
+
+      if (membershipsError) throw membershipsError
+
+      const membershipTierIds = [
+        ...new Set((memberships || []).map(item => item.tier_id))
+      ]
+
+      // Уровни, на которые пользователь подписан
+      const { data: membershipTiers, error: membershipTiersError } =
+        membershipTierIds.length
+          ? await supabase
+              .from('creator_membership_tiers')
+              .select('id, creator_id, tier_name, sort_order')
+              .in('id', membershipTierIds)
+          : { data: [], error: null }
+
+      if (membershipTiersError) throw membershipTiersError
+
+      const membershipTierMap = {}
+
+      ;(membershipTiers || []).forEach(tier => {
+        membershipTierMap[tier.id] = tier
+      })
+
+      // Проверяем доступ к каждой публикации.
+      loadedPosts.forEach(post => {
+        if (post.access_type !== 'tiers') return
+
+        const postRequirements = (postTiers || []).filter(
+          item => item.post_id === post.id
+        )
+
+        const tierNames = postRequirements
+          .map(item => requiredTierMap[item.tier_id]?.tier_name)
+          .filter(Boolean)
+
+        const userMemberships = (memberships || [])
+          .filter(item => item.creator_id === post.user_id)
+          .map(item => membershipTierMap[item.tier_id])
+          .filter(Boolean)
+
+        // Доступ есть, если хотя бы один тариф пользователя
+        // равен требуемому или выше него.
+        const allowed = postRequirements.some(requirement => {
+          const requiredTier = requiredTierMap[requirement.tier_id]
+
+          if (!requiredTier) return false
+
+          return userMemberships.some(userTier => {
+            return (
+              userTier.creator_id === requiredTier.creator_id &&
+              Number(userTier.sort_order) >= Number(requiredTier.sort_order)
+            )
+          })
+        })
+
+        accessMap[post.id] = {
+          allowed,
+          tierNames
+        }
+      })
+
+      setPostAccess(accessMap)
 
     } catch (err) {
       console.error('Ошибка загрузки ленты:', err)
@@ -93,19 +224,15 @@ export default function Home() {
   useEffect(() => {
     loadFeed()
 
-    // Обновляем состояние при входе и выходе.
     const {
       data: { subscription }
-    } = supabase.auth.onAuthStateChange((event, session) => {
-      setUser(session?.user || null)
+    } = supabase.auth.onAuthStateChange(() => {
+      loadFeed()
     })
 
-    return () => {
-      subscription.unsubscribe()
-    }
+    return () => subscription.unsubscribe()
   }, [loadFeed])
 
-  // Лайки.
   const handleToggleLike = async (postId) => {
     if (!user) {
       setError('Войдите в аккаунт, чтобы ставить лайки')
@@ -138,7 +265,6 @@ export default function Home() {
         setLikes(prev =>
           prev.filter(like => like.id !== existingLike.id)
         )
-
       } else {
         const { data, error: insertError } = await supabase
           .from('likes')
@@ -155,7 +281,6 @@ export default function Home() {
           setLikes(prev => [...prev, data])
         }
       }
-
     } catch (err) {
       console.error('Ошибка лайка:', err)
       setError(err.message || 'Не удалось изменить лайк')
@@ -180,12 +305,8 @@ export default function Home() {
 
         <header className="home-heading">
           <div>
-            <span className="home-eyebrow">
-              NEOVOID COMMUNITY
-            </span>
-
+            <span className="home-eyebrow">NEOVOID COMMUNITY</span>
             <h1>Главная</h1>
-
             <p>
               Открывайте авторов, следите за проектами
               и находите интересный контент.
@@ -255,10 +376,7 @@ export default function Home() {
           </div>
 
           {!loading && (
-            <button
-              className="feed-refresh"
-              onClick={loadFeed}
-            >
+            <button className="feed-refresh" onClick={loadFeed}>
               <span>↻</span>
               Обновить
             </button>
@@ -279,7 +397,6 @@ export default function Home() {
             </div>
 
             <h3>Пока здесь тихо</h3>
-
             <p>
               Публикаций пока нет. Возможно,
               именно ваша станет первой.
@@ -305,10 +422,22 @@ export default function Home() {
               like => like.user_id === user?.id
             )
 
+            const access = postAccess[post.id] || {
+              allowed: post.access_type !== 'tiers',
+              tierNames: []
+            }
+
+            const isLocked =
+              post.access_type === 'tiers' && !access.allowed
+
+            const tierLabel = access.tierNames.length
+              ? access.tierNames.join(' / ')
+              : 'Платная подписка'
+
             return (
               <article
                 key={post.id}
-                className="feed-post glass-panel"
+                className={`feed-post glass-panel ${isLocked ? 'post-locked' : ''}`}
               >
                 <div className="post-author">
                   <Link
@@ -348,52 +477,84 @@ export default function Home() {
                   </time>
                 </div>
 
-                <Link
-                  href={`/post/${post.id}`}
-                  className="post-content-link"
-                >
-                  <div className="post-content">
-                    {post.content}
-                  </div>
-                </Link>
+                <div className="post-body-wrapper">
+                  {isLocked && (
+                    <div className="post-tier-label">
+                      <span className="post-tier-label-icon">◆</span>
+                      {tierLabel}
+                    </div>
+                  )}
 
-                {post.media_url && (
-                  <Link
-                    href={`/post/${post.id}`}
-                    className="post-media"
-                  >
-                    {post.media_type === 'video' ? (
-                      <video
-                        src={post.media_url}
-                        controls
-                        preload="metadata"
-                      />
-                    ) : (
-                      <img
-                        src={post.media_url}
-                        alt="Медиа публикации"
-                        loading="lazy"
-                      />
+                  <div className={isLocked ? 'post-blurred-content' : ''}>
+                    <Link
+                      href={`/post/${post.id}`}
+                      className="post-content-link"
+                      tabIndex={isLocked ? -1 : 0}
+                      aria-hidden={isLocked}
+                    >
+                      <div className="post-content">
+                        {post.content}
+                      </div>
+                    </Link>
+
+                    {post.media_url && (
+                      <div className="post-media">
+                        {post.media_type === 'video' ? (
+                          <video
+                            src={post.media_url}
+                            controls={!isLocked}
+                            preload="metadata"
+                          />
+                        ) : (
+                          <img
+                            src={post.media_url}
+                            alt="Медиа публикации"
+                            loading="lazy"
+                          />
+                        )}
+                      </div>
                     )}
-                  </Link>
-                )}
+                  </div>
+
+                  {isLocked && (
+                    <div className="post-lock-overlay">
+                      <div className="post-lock-icon">◆</div>
+
+                      <h3>Эксклюзивная публикация</h3>
+
+                      <p>
+                        Подпишитесь на тариф «{tierLabel}»,
+                        чтобы открыть полный доступ.
+                      </p>
+
+                      <Link
+                        href={`/user/${encodeURIComponent(author?.username || '')}`}
+                        className="post-unlock-button"
+                      >
+                        Посмотреть тарифы <span>→</span>
+                      </Link>
+                    </div>
+                  )}
+                </div>
 
                 <div className="post-footer">
                   <button
                     onClick={() => handleToggleLike(post.id)}
-                    disabled={!user || likeLoading === post.id}
+                    disabled={!user || likeLoading === post.id || isLocked}
                     className={`post-like ${isLiked ? 'liked' : ''}`}
                   >
                     <span>{isLiked ? '♥' : '♡'}</span>
                     {postLikes.length}
                   </button>
 
-                  <Link
-                    href={`/post/${post.id}`}
-                    className="post-open"
-                  >
-                    Открыть публикацию <span>→</span>
-                  </Link>
+                  {!isLocked && (
+                    <Link
+                      href={`/post/${post.id}`}
+                      className="post-open"
+                    >
+                      Открыть публикацию <span>→</span>
+                    </Link>
+                  )}
                 </div>
               </article>
             )
@@ -412,3 +573,4 @@ export default function Home() {
     </main>
   )
 }
+  

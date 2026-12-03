@@ -1,4 +1,4 @@
-
+import CreatorTiersManager from '../components/CreatorTiersManager'
 import { useState, useEffect } from 'react'
 import { supabase } from '../lib/supabase'
 import { useRouter } from 'next/router'
@@ -621,7 +621,11 @@ export default function Profile() {
 
             </div>
           )}
-
+          {creatorStatus === 'verified' &&
+            creatorProfile.monetization_enabled &&
+            user?.id && (
+              <CreatorTiersManager creatorId={user.id} />
+            )}
         </section>
 
         <div className="profile-settings-divider" />

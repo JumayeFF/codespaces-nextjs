@@ -547,3 +547,98 @@
     flex-direction: column;
   }
 }
+/* =========================================
+   PROFILE — CREATOR TIERS TYPOGRAPHY
+========================================= */
+
+/* Заголовок и описание монетизации */
+.creator-heading h2 {
+  font-size: 21px;
+}
+
+.creator-heading p {
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+/* Сообщения о статусе монетизации */
+.profile-page .profile-message {
+  font-size: 15px;
+  line-height: 1.7;
+  padding: 15px 17px;
+}
+
+/* Заголовок тарифов */
+.creator-tiers-manager .creator-tiers-heading h3 {
+  font-size: 21px;
+  line-height: 1.45;
+}
+
+.creator-tiers-manager .creator-tiers-heading p {
+  font-size: 15px;
+  line-height: 1.7;
+}
+
+/* Заголовки блоков */
+.creator-tiers-manager .creator-tier-form-heading h4,
+.creator-tiers-manager .creator-tier-list-heading h4 {
+  font-size: 19px;
+}
+
+/* Счётчик тарифов */
+.creator-tiers-manager .creator-tier-list-heading span {
+  font-size: 15px;
+}
+
+/* Пустое состояние */
+.creator-tiers-manager .creator-tiers-empty {
+  margin-top: 22px;
+  padding: 22px 18px;
+  font-size: 15px;
+  line-height: 1.7;
+}
+
+.creator-tiers-manager .creator-tiers-empty strong {
+  display: block;
+  margin-bottom: 9px;
+  font-size: 18px;
+}
+
+.creator-tiers-manager .creator-tiers-empty p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.7;
+}
+
+/* Подписи и поля */
+.creator-tiers-manager .creator-tier-field label {
+  font-size: 15px;
+}
+
+.creator-tiers-manager .creator-tier-field .pandora-input {
+  font-size: 15px;
+}
+
+.creator-tiers-manager .creator-tier-field small {
+  font-size: 13px;
+}
+
+/* Преимущества тарифов */
+.creator-tiers-manager .creator-tier-benefits li {
+  font-size: 15px;
+  line-height: 1.7;
+}
+
+@media (max-width: 480px) {
+  .creator-heading h2 {
+    font-size: 20px;
+  }
+
+  .creator-heading p {
+    font-size: 14px;
+  }
+
+  .creator-tiers-manager .creator-tiers-empty {
+    margin-top: 24px;
+  }
+}

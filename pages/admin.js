@@ -32,6 +32,29 @@ const getInitials = (name) => {
     .join('')
 }
 
+const ROLE_OPTIONS = [
+  {
+    key: 'admin',
+    label: 'Administrator',
+    description: 'Полный доступ к администрированию',
+  },
+  {
+    key: 'moderator',
+    label: 'Moderator',
+    description: 'Модерация платформы',
+  },
+  {
+    key: 'creator',
+    label: 'Creator',
+    description: 'Создание контента',
+  },
+  {
+    key: 'user',
+    label: 'User',
+    description: 'Стандартная роль пользователя',
+  },
+]
+
 export default function AdminPage() {
   const [user, setUser] = useState(null)
   const [isAdmin, setIsAdmin] = useState(false)
@@ -44,7 +67,7 @@ export default function AdminPage() {
 
   const [usersLoading, setUsersLoading] = useState(false)
   const [applicationsLoading, setApplicationsLoading] = useState(false)
-
+  const [roleUpdating, setRoleUpdating] = useState('')
   const [search, setSearch] = useState('')
   const [selectedUser, setSelectedUser] = useState(null)
   const [selectedApplication, setSelectedApplication] = useState(null)
@@ -260,6 +283,103 @@ export default function AdminPage() {
   const openUserDetails = (item) => {
     setSelectedUser(item)
   }
+  // Изменение роли пользователя
+
+const handleRoleChange = async (roleKey, enabled) => {
+  if (!selectedUser || roleUpdating) return
+
+  // Базовую роль user нельзя снять
+  if (roleKey === 'user' && !enabled) {
+    setNotice({
+      type: 'error',
+      text: 'Базовую роль пользователя нельзя снять.',
+    })
+    return
+  }
+
+  // Нельзя снять собственную роль администратора
+  if (
+    selectedUser.profile_id === user.id &&
+    roleKey === 'admin' &&
+    !enabled
+  ) {
+    setNotice({
+      type: 'error',
+      text: 'Нельзя снять собственную роль администратора.',
+    })
+    return
+  }
+
+  const userId = selectedUser.profile_id
+
+  setRoleUpdating(roleKey)
+  setNotice({ type: '', text: '' })
+
+  try {
+    const { data, error } = await supabase.rpc(
+      'admin_update_user_role',
+      {
+        p_user_id: userId,
+        p_role_key: roleKey,
+        p_enabled: enabled,
+      }
+    )
+
+    if (error) {
+      console.error('Role update error:', error)
+      setNotice({
+        type: 'error',
+        text: `Не удалось изменить роль: ${error.message}`,
+      })
+      return
+    }
+
+    if (!data?.success) {
+      setNotice({
+        type: 'error',
+        text: 'Сервер не подтвердил изменение роли.',
+      })
+      return
+    }
+
+    const updatedRoles = enabled
+      ? [...new Set([...(selectedUser.roles || []), roleKey])]
+      : (selectedUser.roles || []).filter(
+          (role) => role !== roleKey
+        )
+
+    const updatedUser = {
+      ...selectedUser,
+      roles: updatedRoles,
+    }
+
+    setSelectedUser(updatedUser)
+
+    setUsers((previous) =>
+      previous.map((item) =>
+        item.profile_id === userId
+          ? { ...item, roles: updatedRoles }
+          : item
+      )
+    )
+
+    setNotice({
+      type: 'success',
+      text: enabled
+        ? `Роль ${roleKey} успешно назначена.`
+        : `Роль ${roleKey} успешно снята.`,
+    })
+  } catch (error) {
+    console.error('Role update exception:', error)
+
+    setNotice({
+      type: 'error',
+      text: 'Произошла непредвиденная ошибка при изменении роли.',
+    })
+  } finally {
+    setRoleUpdating('')
+  }
+}
 
   // Перейти к корректировке кошелька выбранного пользователя
   const openUserWallet = (item) => {
@@ -1091,50 +1211,123 @@ export default function AdminPage() {
               </div>
             </div>
 
-            <div className="admin-detail-list">
-              <div>
-                <span>UUID пользователя</span>
-                <strong>{selectedUser.profile_id}</strong>
+              <div className="admin-detail-list">
+                <div>
+                  <span>UUID пользователя</span>
+                  <strong>{selectedUser.profile_id}</strong>
+                </div>
+                <div>
+                  <span>Страна</span>
+                  <strong>{selectedUser.country || 'Не указана'}</strong>
+                </div>
+                <div>
+                  <span>Дата регистрации</span>
+                  <strong>{formatDate(selectedUser.profile_created_at)}</strong>
+                </div>
+                <div>
+                  <span>Последняя активность</span>
+                  <strong>{formatDate(selectedUser.last_seen)}</strong>
+                </div>
+                <div>
+                  <span>Роли</span>
+                  <strong>{(selectedUser.roles || []).join(', ') || 'Нет ролей'}</strong>
+                </div>
+                <div>
+                  <span>Баланс</span>
+                  <strong>{formatMoney(selectedUser.wallet_balance)}</strong>
+                </div>
+                <div>
+                  <span>Статус кошелька</span>
+                  <strong>{selectedUser.wallet_status || 'Нет кошелька'}</strong>
+                </div>
+                <div>
+                  <span>UUID кошелька</span>
+                  <strong>{selectedUser.wallet_id || 'Нет кошелька'}</strong>
+                </div>
+                <div>
+                  <span>Профиль автора</span>
+                  <strong>{selectedUser.creator_name || 'Не создан'}</strong>
+                </div>
+                <div>
+                  <span>Монетизация</span>
+                  <strong>
+                    {selectedUser.monetization_enabled ? 'Включена' : 'Выключена'}
+                  </strong>
+                </div>
               </div>
-              <div>
-                <span>Страна</span>
-                <strong>{selectedUser.country || 'Не указана'}</strong>
-              </div>
-              <div>
-                <span>Дата регистрации</span>
-                <strong>{formatDate(selectedUser.profile_created_at)}</strong>
-              </div>
-              <div>
-                <span>Последняя активность</span>
-                <strong>{formatDate(selectedUser.last_seen)}</strong>
-              </div>
-              <div>
-                <span>Роли</span>
-                <strong>{(selectedUser.roles || []).join(', ') || 'Нет ролей'}</strong>
-              </div>
-              <div>
-                <span>Баланс</span>
-                <strong>{formatMoney(selectedUser.wallet_balance)}</strong>
-              </div>
-              <div>
-                <span>Статус кошелька</span>
-                <strong>{selectedUser.wallet_status || 'Нет кошелька'}</strong>
-              </div>
-              <div>
-                <span>UUID кошелька</span>
-                <strong>{selectedUser.wallet_id || 'Нет кошелька'}</strong>
-              </div>
-              <div>
-                <span>Профиль автора</span>
-                <strong>{selectedUser.creator_name || 'Не создан'}</strong>
-              </div>
-              <div>
-                <span>Монетизация</span>
-                <strong>
-                  {selectedUser.monetization_enabled ? 'Включена' : 'Выключена'}
-                </strong>
-              </div>
+               
+{/* ROLE MANAGEMENT */}
+<div className="admin-role-management">
+  <div className="admin-role-management-heading">
+    <h3>Управление ролями</h3>
+    <p>Назначение и снятие прав аккаунта</p>
+  </div>
+
+  <div className="admin-role-management-list">
+    {ROLE_OPTIONS.map((role) => {
+      const isEnabled = (selectedUser.roles || []).includes(role.key)
+      const isUpdating = roleUpdating === role.key
+
+      const isBaseRole = role.key === 'user'
+      const isOwnAdminRole =
+        selectedUser.profile_id === user.id &&
+        role.key === 'admin'
+
+      const isProtectedRole = isBaseRole && isEnabled
+
+      return (
+        <div
+          className="admin-role-management-item"
+          key={role.key}
+        >
+          <div className="admin-role-management-info">
+            <div className="admin-role-management-title">
+              <strong>{role.label}</strong>
+
+              {isEnabled && (
+                <span className="admin-role-active">
+                  Активна
+                </span>
+              )}
             </div>
+
+            <span>{role.description}</span>
+          </div>
+
+          <button
+            type="button"
+            className={
+              isEnabled
+                ? 'admin-role-toggle enabled'
+                : 'admin-role-toggle'
+            }
+            onClick={() => handleRoleChange(role.key, !isEnabled)}
+            disabled={
+              Boolean(roleUpdating) ||
+              isOwnAdminRole ||
+              isProtectedRole
+            }
+            title={
+              isOwnAdminRole
+                ? 'Нельзя снять собственную роль администратора'
+                : isProtectedRole
+                  ? 'Базовая роль обязательна'
+                  : ''
+            }
+          >
+            {isUpdating
+              ? 'Сохранение...'
+              : isProtectedRole
+                ? 'Обязательная'
+                : isEnabled
+                  ? 'Снять'
+                  : 'Выдать'}
+          </button>
+        </div>
+      )
+    })}
+  </div>
+</div>
 
             <div className="admin-modal-actions">
               <button

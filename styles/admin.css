@@ -1747,3 +1747,346 @@
 .admin-main {
   transition: margin-left 0.3s ease, width 0.3s ease;
 }
+/* Убираем стрелки у числовых полей */
+.admin-page input[type="number"]::-webkit-inner-spin-button,
+.admin-page input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.admin-page input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+/* ROLE MANAGEMENT */
+
+.admin-role-management {
+  margin-top: 24px;
+  padding-top: 22px;
+  border-top: 1px solid var(--admin-border);
+}
+
+.admin-role-management-heading {
+  margin-bottom: 16px;
+}
+
+.admin-role-management-heading h3 {
+  margin: 0 0 5px;
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.admin-role-management-heading p {
+  margin: 0;
+  color: var(--admin-muted);
+  font-size: 13px;
+}
+
+.admin-role-management-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.admin-role-management-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 14px;
+  border: 1px solid var(--admin-border);
+  border-radius: 12px;
+  background: var(--admin-card);
+}
+
+.admin-role-management-info {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.admin-role-management-info > span {
+  color: var(--admin-muted);
+  font-size: 12px;
+}
+
+.admin-role-management-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.admin-role-management-title strong {
+  font-size: 14px;
+}
+
+.admin-role-active {
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: rgba(34, 197, 94, 0.12);
+  color: #22c55e;
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.admin-role-toggle {
+  flex-shrink: 0;
+  min-width: 82px;
+  padding: 8px 12px;
+  border: 1px solid var(--admin-border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--admin-text);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: 0.2s ease;
+}
+
+.admin-role-toggle:hover:not(:disabled) {
+  border-color: var(--admin-accent);
+  color: var(--admin-accent);
+}
+
+.admin-role-toggle.enabled {
+  border-color: rgba(239, 68, 68, 0.25);
+  color: #ef4444;
+}
+
+.admin-role-toggle.enabled:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.08);
+}
+
+.admin-role-toggle:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+@media (max-width: 480px) {
+  .admin-role-management-item {
+    padding: 11px;
+  }
+
+  .admin-role-toggle {
+    min-width: 70px;
+    padding: 8px;
+  }
+}
+/* =========================================
+   ROLE MANAGEMENT
+========================================= */
+
+.admin-role-management {
+  margin-top: 24px;
+  padding-top: 22px;
+  border-top: 1px solid var(--admin-border);
+}
+
+.admin-role-management-heading {
+  margin-bottom: 16px;
+}
+
+.admin-role-management-heading h3 {
+  margin: 0 0 5px;
+  font-size: 16px;
+  font-weight: 650;
+  color: var(--admin-text);
+}
+
+.admin-role-management-heading p {
+  margin: 0;
+  color: var(--admin-muted);
+  font-size: 13px;
+}
+
+.admin-role-management-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.admin-role-management-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 14px;
+  border: 1px solid var(--admin-border);
+  border-radius: 12px;
+  background: var(--admin-card);
+}
+
+.admin-role-management-info {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.admin-role-management-info > span {
+  color: var(--admin-muted);
+  font-size: 12px;
+}
+
+.admin-role-management-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.admin-role-management-title strong {
+  color: var(--admin-text);
+  font-size: 14px;
+}
+
+.admin-role-active {
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: rgba(34, 197, 94, 0.12);
+  color: #22c55e;
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.admin-role-toggle {
+  flex-shrink: 0;
+  min-width: 82px;
+  padding: 8px 12px;
+  border: 1px solid var(--admin-border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--admin-text);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: 0.2s ease;
+}
+
+.admin-role-toggle:hover:not(:disabled) {
+  border-color: var(--admin-accent);
+  color: var(--admin-accent);
+}
+
+.admin-role-toggle.enabled {
+  border-color: rgba(239, 68, 68, 0.25);
+  color: #ef4444;
+}
+
+.admin-role-toggle.enabled:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.08);
+}
+
+.admin-role-toggle:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+@media (max-width: 480px) {
+  .admin-role-management-item {
+    padding: 11px;
+  }
+
+  .admin-role-toggle {
+    min-width: 70px;
+    padding: 8px;
+  }
+}
+
+/* =========================================
+   FINAL MOBILE OVERRIDES
+   Must stay at the very end of this file:
+   overrides the fixed desktop sidebar rules above.
+========================================= */
+@media (max-width: 768px) {
+  .admin-page {
+    display: flex !important;
+    flex-direction: column !important;
+    width: 100% !important;
+    min-height: calc(100dvh - 60px) !important;
+    height: auto !important;
+    overflow-x: hidden;
+  }
+
+  .admin-page > .admin-sidebar {
+    position: relative !important;
+    inset: auto !important;
+    left: auto !important;
+    top: auto !important;
+    bottom: auto !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    margin: 0 !important;
+    padding: 13px 15px !important;
+    overflow: visible !important;
+    z-index: 1 !important;
+    flex: 0 0 auto !important;
+  }
+
+  .admin-sidebar .admin-brand {
+    padding-bottom: 12px !important;
+  }
+
+  .admin-sidebar .admin-navigation {
+    display: flex !important;
+    flex-direction: row !important;
+    width: 100%;
+    min-width: 0;
+    gap: 6px !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    padding-bottom: 2px;
+  }
+
+  .admin-sidebar .admin-nav-item {
+    flex: 0 0 auto !important;
+    width: auto !important;
+    min-height: 39px !important;
+    white-space: nowrap;
+  }
+
+  .admin-sidebar .admin-nav-label,
+  .admin-sidebar .admin-sidebar-bottom {
+    display: none !important;
+  }
+
+  .admin-page > .admin-main {
+    display: block !important;
+    position: relative !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 16px 35px !important;
+    flex: 1 1 auto !important;
+    box-sizing: border-box !important;
+    transform: none !important;
+  }
+
+  .admin-main .admin-topbar {
+    min-height: 73px !important;
+    margin: 0 0 18px !important;
+  }
+
+  /* Hide repeated tab titles; keep the main title in the top bar. */
+  .admin-content:has(.admin-total-badge) .admin-page-intro h2 {
+    display: none !important;
+  }
+
+  .admin-content:has(.admin-total-badge) .admin-page-intro {
+    margin-top: 0 !important;
+  }
+}
+
+@media (max-width: 520px) {
+  .admin-page > .admin-main {
+    padding-right: 12px !important;
+    padding-left: 12px !important;
+  }
+}

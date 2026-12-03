@@ -1,18 +1,25 @@
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { supabase } from '../../lib/supabase'
 import { useRouter } from 'next/router'
 import Link from 'next/link'
+import styles from '../../styles/UserProfile.module.css'
 
 export default function UserProfile() {
   const [profile, setProfile] = useState(null)
   const [posts, setPosts] = useState([])
   const [loading, setLoading] = useState(true)
-  const [wallet, setWallet] = useState(null)
   const [currentUser, setCurrentUser] = useState(null)
-  const [subscriptions, setSubscriptions] = useState([])
-  const [subscribing, setSubscribing] = useState(false)
+
+  const [tiers, setTiers] = useState([])
+  const [membership, setMembership] = useState(null)
+
+  const [buyingTierId, setBuyingTierId] = useState(null)
+  const [loadingTiers, setLoadingTiers] = useState(false)
   const [error, setError] = useState('')
+  const [success, setSuccess] = useState('')
+
+  const requestIdRef = useRef(null)
 
   const router = useRouter()
   const { username } = router.query
@@ -26,6 +33,7 @@ export default function UserProfile() {
       try {
         setLoading(true)
         setError('')
+        setSuccess('')
 
         const { data: userData, error: userError } =
           await supabase.auth.getUser()
@@ -34,44 +42,11 @@ export default function UserProfile() {
 
         if (userError) {
           setError('Ошибка авторизации: ' + userError.message)
-          setLoading(false)
           return
         }
 
         const user = userData?.user || null
         setCurrentUser(user)
-
-        if (user) {
-          const [walletResult, subscriptionsResult] = await Promise.all([
-            supabase
-              .from('wallets')
-              .select('*')
-              .eq('user_id', user.id)
-              .maybeSingle(),
-
-            supabase
-              .from('subscriptions')
-              .select('following_id')
-              .eq('follower_id', user.id),
-          ])
-
-          if (!isActive) return
-
-          if (walletResult.error) {
-            console.error('Ошибка загрузки кошелька:', walletResult.error)
-          } else {
-            setWallet(walletResult.data)
-          }
-
-          if (subscriptionsResult.error) {
-            console.error(
-              'Ошибка загрузки подписок:',
-              subscriptionsResult.error
-            )
-          } else {
-            setSubscriptions(subscriptionsResult.data || [])
-          }
-        }
 
         const { data: profileData, error: profileError } =
           await supabase
@@ -84,12 +59,11 @@ export default function UserProfile() {
 
         if (profileError) {
           setError('Ошибка загрузки профиля: ' + profileError.message)
-          setLoading(false)
           return
         }
 
         if (!profileData) {
-          setLoading(false)
+          setProfile(null)
           return
         }
 
@@ -100,11 +74,12 @@ export default function UserProfile() {
 
         setProfile(profileData)
 
+        // Загружаем публикации
         const { data: postsData, error: postsError } =
           await supabase
             .from('posts')
             .select(
-              'id, user_id, content, media_url, media_type, visibility, created_at'
+              'id, user_id, content, media_url, media_type, visibility, access_type, created_at'
             )
             .eq('user_id', profileData.id)
             .order('created_at', { ascending: false })
@@ -112,11 +87,83 @@ export default function UserProfile() {
         if (!isActive) return
 
         if (postsError) {
-          setError('Ошибка загрузки постов: ' + postsError.message)
-        } else {
-          setPosts(postsData || [])
+          setError('Ошибка загрузки публикаций: ' + postsError.message)
+          return
         }
 
+        const checkedPosts = await Promise.all(
+          (postsData || []).map(async (post) => {
+            if (!user) {
+              return {
+                ...post,
+                canView:
+                  post.visibility === 'public' &&
+                  post.access_type === 'free',
+              }
+            }
+
+            const { data: accessData, error: accessError } =
+              await supabase.rpc('can_access_post', {
+                p_post_id: post.id,
+              })
+
+            return {
+              ...post,
+              canView: !accessError && accessData === true,
+            }
+          })
+        )
+
+        if (!isActive) return
+
+        setPosts(checkedPosts)
+
+       // Загружаем тарифы по возрастанию цены
+setLoadingTiers(true)
+
+const { data: tiersData, error: tiersError } =
+  await supabase
+    .from('creator_membership_tiers')
+    .select(
+      'id, creator_id, tier_name, description, benefits, monthly_price, sort_order'
+    )
+    .eq('creator_id', profileData.id)
+    .eq('status', 'active')
+    .order('monthly_price', { ascending: true })
+    .order('sort_order', { ascending: true })
+
+if (!isActive) return
+
+if (tiersError) {
+  console.error('Ошибка загрузки тарифов:', tiersError)
+  setTiers([])
+} else {
+  setTiers(tiersData || [])
+}
+
+setLoadingTiers(false)
+        // Загружаем членство
+        if (user) {
+          const { data: membershipData, error: membershipError } =
+            await supabase
+              .from('creator_memberships')
+              .select(
+                'id, subscriber_id, creator_id, tier_id, status, current_period_start, current_period_end, cancel_at_period_end'
+              )
+              .eq('subscriber_id', user.id)
+              .eq('creator_id', profileData.id)
+              .maybeSingle()
+
+          if (!isActive) return
+
+          if (membershipError) {
+            console.error('Ошибка загрузки членства:', membershipError)
+          } else {
+            setMembership(membershipData || null)
+          }
+        } else {
+          setMembership(null)
+        }
       } catch (unexpectedError) {
         if (isActive) {
           setError(
@@ -125,7 +172,10 @@ export default function UserProfile() {
           )
         }
       } finally {
-        if (isActive) setLoading(false)
+        if (isActive) {
+          setLoading(false)
+          setLoadingTiers(false)
+        }
       }
     }
 
@@ -136,98 +186,156 @@ export default function UserProfile() {
     }
   }, [username, router])
 
-  // Подписка на пользователя
-  const handleSubscribe = async (authorId) => {
+  // Оформление бесплатного или платного членства
+  const handlePurchaseMembership = async (tier) => {
     if (!currentUser) {
       router.push('/login')
       return
     }
 
-    if (!wallet || Number(wallet.balance) < 50) {
-      setError('Недостаточно средств: для подписки нужно 50 TMT')
+    if (buyingTierId) return
+
+    if (
+      membership?.status === 'active' &&
+      new Date(membership.current_period_end) > new Date()
+    ) {
+      setError(
+        'У вас уже есть активное членство у этого автора. Смена тарифа пока недоступна.'
+      )
       return
     }
 
+    const price = Number(tier.monthly_price)
+
+    if (!Number.isFinite(price) || price < 0) {
+      setError('Некорректная стоимость тарифа.')
+      return
+    }
+
+    const isFree = price === 0
+
     const confirmed = window.confirm(
-      'Подписаться за 50 TMT?'
+      isFree
+        ? `Оформить бесплатный тариф «${tier.tier_name}» на один месяц?`
+        : `Оформить тариф «${tier.tier_name}» за ${price.toFixed(2)} TMT на один месяц?\n\nСредства будут списаны с вашего внутреннего кошелька NEOVOID.`
     )
 
     if (!confirmed) return
 
-    setSubscribing(true)
+    setBuyingTierId(tier.id)
     setError('')
+    setSuccess('')
 
     try {
-      const { error: rpcError } = await supabase.rpc(
-        'subscribe_to_creator',
-        {
-          p_author_id: authorId,
-          p_amount: 50,
-          p_reason: 'Подписка',
+      let data
+      let rpcError
+
+      if (isFree) {
+        const result = await supabase.rpc(
+          'subscribe_to_free_creator_membership',
+          {
+            p_tier_id: tier.id,
+          }
+        )
+
+        data = result.data
+        rpcError = result.error
+      } else {
+        if (!requestIdRef.current) {
+          requestIdRef.current = crypto.randomUUID()
         }
-      )
+
+        const result = await supabase.rpc(
+          'purchase_creator_membership',
+          {
+            p_tier_id: tier.id,
+            p_request_id: requestIdRef.current,
+          }
+        )
+
+        data = result.data
+        rpcError = result.error
+      }
 
       if (rpcError) {
         setError(
-          'Не удалось оформить подписку: ' + rpcError.message
+          'Не удалось оформить членство: ' + rpcError.message
         )
         return
       }
 
-      setSubscriptions((previous) => [
-        ...previous,
-        { following_id: authorId },
-      ])
+      if (!data || data.success !== true) {
+        setError(data?.message || 'Оформление не было завершено.')
+        return
+      }
 
-      setWallet((previous) => ({
-        ...previous,
-        balance: Number(previous.balance) - 50,
-      }))
+      requestIdRef.current = null
 
-      window.alert('Вы успешно подписались!')
+      setSuccess(
+        isFree
+          ? `Вы оформили бесплатный тариф «${tier.tier_name}».`
+          : `Вы оформили тариф «${tier.tier_name}» за ${price.toFixed(2)} TMT.`
+      )
 
+      // Обновляем членство
+      const { data: updatedMembership, error: refreshError } =
+        await supabase
+          .from('creator_memberships')
+          .select(
+            'id, subscriber_id, creator_id, tier_id, status, current_period_start, current_period_end, cancel_at_period_end'
+          )
+          .eq('subscriber_id', currentUser.id)
+          .eq('creator_id', profile.id)
+          .maybeSingle()
+
+      if (!refreshError) {
+        setMembership(updatedMembership || null)
+      } else {
+        console.error('Ошибка обновления членства:', refreshError)
+      }
+
+      // Обновляем доступ к публикациям
+      const updatedPosts = await Promise.all(
+        posts.map(async (post) => {
+          const { data: accessData, error: accessError } =
+            await supabase.rpc('can_access_post', {
+              p_post_id: post.id,
+            })
+
+          return {
+            ...post,
+            canView: !accessError && accessData === true,
+          }
+        })
+      )
+
+      setPosts(updatedPosts)
     } catch (unexpectedError) {
       setError(
-        'Неожиданная ошибка: ' +
+        'Ошибка оформления: ' +
           (unexpectedError?.message || 'Попробуйте позже')
       )
     } finally {
-      setSubscribing(false)
+      setBuyingTierId(null)
     }
   }
+
+  const isMe = currentUser?.id === profile?.id
+
+  const activeMembership =
+    membership?.status === 'active' &&
+    new Date(membership.current_period_end) > new Date()
+
+  const currentTier = activeMembership
+    ? tiers.find((tier) => tier.id === membership.tier_id)
+    : null
 
   // Загрузка
   if (loading) {
     return (
-      <div className="user-page-loading">
-        <div className="loading-spinner" />
+      <div className={styles.userPageLoading}>
+        <div className={styles.loadingSpinner} />
         <p>Загрузка профиля...</p>
-
-        <style jsx>{`
-          .user-page-loading {
-            min-height: 60vh;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            color: var(--neon-blue);
-          }
-
-          .loading-spinner {
-            width: 35px;
-            height: 35px;
-            border: 3px solid rgba(0, 240, 255, 0.15);
-            border-top-color: var(--neon-blue);
-            border-radius: 50%;
-            animation: spin 0.8s linear infinite;
-          }
-
-          @keyframes spin {
-            to {
-              transform: rotate(360deg);
-            }
-          }
-        `}</style>
       </div>
     )
   }
@@ -235,74 +343,51 @@ export default function UserProfile() {
   // Пользователь не найден
   if (!profile) {
     return (
-      <div className="user-not-found">
-        <div style={{ fontSize: '45px' }}>🌌</div>
-
+      <div className={styles.userNotFound}>
         <h2>Пользователь не найден</h2>
-
         <p>Возможно, этот профиль больше не существует.</p>
 
         <Link href="/">
           Вернуться в ленту
         </Link>
-
-        <style jsx>{`
-          .user-not-found {
-            min-height: 60vh;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            padding: 20px;
-            text-align: center;
-            color: var(--text-main);
-          }
-
-          .user-not-found p {
-            color: var(--text-muted);
-          }
-
-          .user-not-found a {
-            color: var(--neon-blue);
-            text-decoration: none;
-            margin-top: 15px;
-          }
-        `}</style>
       </div>
     )
   }
 
-  const isSubscribed = subscriptions.some(
-    (subscription) => subscription.following_id === profile.id
-  )
-
-  const isMe = currentUser?.id === profile.id
-
   return (
-    <main className="user-page">
+    <main className={styles.userPage}>
 
-      {/* Кнопка назад */}
-      <div className="user-back">
+      <div className={styles.userBack}>
         <Link href="/">
           <span>←</span> Назад в ленту
         </Link>
       </div>
 
-      {/* Ошибка */}
-      {error && (
-        <div className="user-error">
-          {error}
-          <button onClick={() => setError('')}>×</button>
+      {(error || success) && (
+        <div
+          className={`${styles.userMessage} ${
+            error ? styles.error : styles.success
+          }`}
+        >
+          {error || success}
+
+          <button
+            onClick={() => {
+              setError('')
+              setSuccess('')
+            }}
+          >
+            ×
+          </button>
         </div>
       )}
 
-      {/* Карточка профиля */}
-      <section className="user-profile-card">
+      {/* Профиль автора */}
+      <section className={styles.userProfileCard}>
 
-        <div className="user-profile-main">
+        <div className={styles.userProfileMain}>
 
-          {/* Аватар */}
-          <div className="user-avatar">
+          <div className={styles.userAvatar}>
             {profile.avatar_url ? (
               <img
                 src={profile.avatar_url}
@@ -313,77 +398,180 @@ export default function UserProfile() {
             )}
           </div>
 
-          {/* Информация */}
-          <div className="user-info">
-            <h1>
-              {profile.display_name || 'Пользователь'}
-            </h1>
-
-            <p>
-              @{profile.username}
-            </p>
+          <div className={styles.userInfo}>
+            <h1>{profile.display_name || 'Пользователь'}</h1>
+            <p>@{profile.username}</p>
           </div>
 
         </div>
 
-        {/* Кнопки действий */}
         {!isMe && (
-          <div className="user-actions">
-
+          <div className={styles.userActions}>
             <button
               onClick={() =>
                 router.push(
                   `/chats?user=${encodeURIComponent(profile.id)}`
                 )
               }
-              className="user-message-button"
+              className={styles.userMessageButton}
             >
-              <span>💬</span>
               Написать
             </button>
-
-            <button
-              onClick={() => handleSubscribe(profile.id)}
-              disabled={subscribing || isSubscribed}
-              className={`user-subscribe-button ${
-                isSubscribed ? 'subscribed' : ''
-              }`}
-            >
-              {subscribing
-                ? 'Оформление...'
-                : isSubscribed
-                ? '✓ Вы подписаны'
-                : 'Подписаться · 50 TMT'}
-            </button>
-
-          </div>
-        )}
-
-        {isSubscribed && (
-          <div className="subscription-status">
-            Вы подписаны на этого автора
           </div>
         )}
 
       </section>
 
-      {/* Публикации */}
-      <section className="user-posts-section">
+      {/* Подписки автора */}
+      {!isMe && (
+        <section className={styles.membershipSection}>
 
-        <div className="user-posts-heading">
+          <div className={styles.membershipHeading}>
+            <div>
+              <h2>Подписка автора</h2>
+              <p>
+                Получите доступ к эксклюзивным публикациям автора
+              </p>
+            </div>
+          </div>
+
+          {loadingTiers ? (
+            <div className={styles.membershipEmpty}>
+              Загрузка тарифов...
+            </div>
+          ) : tiers.length === 0 ? (
+            <div className={styles.membershipEmpty}>
+              У этого автора пока нет доступных тарифов.
+            </div>
+          ) : (
+            <>
+              {activeMembership && (
+                <div className={styles.membershipCurrent}>
+                  <strong>Активное членство</strong>
+
+                  <p>
+                    Тариф: {currentTier?.tier_name || 'Активный тариф'}
+                  </p>
+
+                  <p>
+                    Действует до:{' '}
+                    {new Date(
+                      membership.current_period_end
+                    ).toLocaleDateString('ru-RU')}
+                  </p>
+                </div>
+              )}
+
+              <div className={styles.membershipTiers}>
+
+                {tiers.map((tier) => {
+                  const isCurrentTier =
+                    activeMembership &&
+                    membership.tier_id === tier.id
+
+                  const isFree = Number(tier.monthly_price) === 0
+
+                  return (
+                    <article
+                      key={tier.id}
+                      className={`${styles.membershipTier} ${
+                        isCurrentTier ? styles.currentTier : ''
+                      }`}
+                    >
+
+                      <div className={styles.tierTop}>
+                        <h3>{tier.tier_name}</h3>
+
+                        {isCurrentTier && (
+                          <span className={styles.tierCurrentLabel}>
+                            Ваш тариф
+                          </span>
+                        )}
+                      </div>
+
+                      {tier.description && (
+                        <p className={styles.tierDescription}>
+                          {tier.description}
+                        </p>
+                      )}
+
+                      <div className={styles.tierPrice}>
+                        {isFree
+                          ? 'Бесплатно'
+                          : Number(tier.monthly_price).toFixed(2)}
+
+                        {!isFree && (
+                          <span> TMT / месяц</span>
+                        )}
+
+                        {isFree && (
+                          <span> / месяц</span>
+                        )}
+                      </div>
+
+                      {Array.isArray(tier.benefits) &&
+                        tier.benefits.length > 0 && (
+                          <ul className={styles.tierBenefits}>
+                            {tier.benefits.map((benefit, index) => (
+                              <li key={index}>
+                                <span>✓</span>
+                                {benefit}
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+
+                      <button
+                        className={`${styles.tierBuyButton} ${
+                          isCurrentTier ? styles.tierActiveButton : ''
+                        }`}
+                        disabled={
+                          Boolean(buyingTierId) ||
+                          activeMembership
+                        }
+                        onClick={() =>
+                          handlePurchaseMembership(tier)
+                        }
+                      >
+                        {buyingTierId === tier.id
+                          ? 'Оформление...'
+                          : isCurrentTier
+                          ? 'Ваш текущий тариф'
+                          : activeMembership
+                          ? 'Есть активное членство'
+                          : isFree
+                          ? 'Подписаться бесплатно'
+                          : 'Оформить подписку'}
+                      </button>
+
+                    </article>
+                  )
+                })}
+
+              </div>
+            </>
+          )}
+
+        </section>
+      )}
+
+      {/* Публикации */}
+      <section className={styles.userPostsSection}>
+
+        <div className={styles.userPostsHeading}>
           <div>
             <h2>Публикации</h2>
             <p>Записи пользователя @{profile.username}</p>
           </div>
 
-          <span className="posts-count">
+          <span className={styles.postsCount}>
             {posts.length}
           </span>
         </div>
 
         {posts.length === 0 ? (
-          <div className="user-empty-posts">
-            <div className="empty-icon">✦</div>
+          <div className={styles.userEmptyPosts}>
+            <div className={styles.emptyIcon}>✦</div>
 
             <h3>Пока здесь тихо</h3>
 
@@ -392,636 +580,104 @@ export default function UserProfile() {
             </p>
           </div>
         ) : (
+          <div className={styles.userPostsList}>
 
-          <div className="user-posts-list">
+            {posts.map((post) => (
+              <Link
+                key={post.id}
+                href={`/post/${post.id}`}
+                className={styles.userPostLink}
+              >
+                <article className={styles.userPostCard}>
 
-            {posts.map((post) => {
+                  <div className={styles.userPostTop}>
 
-              const canView =
-                post.visibility === 'public' ||
-                isSubscribed ||
-                isMe
-
-              return (
-                <Link
-                  key={post.id}
-                  href={`/post/${post.id}`}
-                  className="user-post-link"
-                >
-
-                  <article className="user-post-card">
-
-                    <div className="user-post-top">
-
-                      <div className="post-author-avatar">
-                        {profile.avatar_url ? (
-                          <img
-                            src={profile.avatar_url}
-                            alt=""
-                          />
-                        ) : (
-                          profile.display_name?.charAt(0).toUpperCase() || '?'
-                        )}
-                      </div>
-
-                      <div className="post-author-info">
-                        <strong>
-                          {profile.display_name}
-                        </strong>
-
-                        <span>
-                          @{profile.username}
-                        </span>
-                      </div>
-
-                      <time>
-                        {new Date(post.created_at).toLocaleDateString(
-                          'ru-RU',
-                          {
-                            day: 'numeric',
-                            month: 'short',
-                            year: 'numeric',
-                          }
-                        )}
-                      </time>
-
-                    </div>
-
-                    {post.visibility === 'followers' && (
-                      <div className="private-label">
-                        🔒 Публикация для подписчиков
-                      </div>
-                    )}
-
-                    <div className="post-content">
-
-                      {canView ? (
-                        <>
-                          {post.content?.length > 250
-                            ? post.content.substring(0, 250) + '...'
-                            : post.content}
-                        </>
+                    <div className={styles.postAuthorAvatar}>
+                      {profile.avatar_url ? (
+                        <img src={profile.avatar_url} alt="" />
                       ) : (
-                        <div className="locked-post">
-                          <span>🔒</span>
-
-                          <div>
-                            <strong>Закрытая публикация</strong>
-
-                            <p>
-                              Подпишитесь на автора, чтобы увидеть содержимое.
-                            </p>
-                          </div>
-                        </div>
+                        profile.display_name?.charAt(0).toUpperCase() || '?'
                       )}
-
                     </div>
 
-                    {canView && post.media_url && (
-                      <div className="post-media">
-                        {post.media_type === 'video' ? (
-                          <video
-                            src={post.media_url}
-                            controls
-                            playsInline
-                          />
-                        ) : (
-                          <img
-                            src={post.media_url}
-                            alt="Публикация"
-                          />
-                        )}
+                    <div className={styles.postAuthorInfo}>
+                      <strong>{profile.display_name}</strong>
+                      <span>@{profile.username}</span>
+                    </div>
+
+                    <time>
+                      {new Date(post.created_at).toLocaleDateString(
+                        'ru-RU',
+                        {
+                          day: 'numeric',
+                          month: 'short',
+                          year: 'numeric',
+                        }
+                      )}
+                    </time>
+
+                  </div>
+
+                  {post.visibility === 'followers' && (
+                    <div className={styles.privateLabel}>
+                      Закрытая публикация
+                    </div>
+                  )}
+
+                  <div className={styles.postContent}>
+
+                    {post.canView ? (
+                      <>
+                        {post.content?.length > 250
+                          ? post.content.substring(0, 250) + '...'
+                          : post.content}
+                      </>
+                    ) : (
+                      <div className={styles.lockedPost}>
+                        <span>🔒</span>
+
+                        <div>
+                          <strong>Закрытая публикация</strong>
+
+                          <p>
+                            Оформите подходящий тариф автора,
+                            чтобы получить доступ к содержимому.
+                          </p>
+                        </div>
                       </div>
                     )}
 
-                    <div className="post-footer">
-                      <span>Открыть публикацию →</span>
+                  </div>
+
+                  {post.canView && post.media_url && (
+                    <div className={styles.postMedia}>
+                      {post.media_type === 'video' ? (
+                        <video
+                          src={post.media_url}
+                          controls
+                          playsInline
+                        />
+                      ) : (
+                        <img
+                          src={post.media_url}
+                          alt="Публикация"
+                        />
+                      )}
                     </div>
+                  )}
 
-                  </article>
+                  <div className={styles.postFooter}>
+                    Открыть публикацию →
+                  </div>
 
-                </Link>
-              )
-            })}
+                </article>
+              </Link>
+            ))}
 
           </div>
         )}
 
       </section>
-
-      {/* Локальные стили страницы */}
-      <style jsx>{`
-
-        .user-page {
-          width: 100%;
-          max-width: 760px;
-          margin: 0 auto;
-          padding: 35px 20px 60px;
-          min-height: 100vh;
-          box-sizing: border-box;
-        }
-
-        /* Назад */
-
-        .user-back {
-          margin-bottom: 20px;
-        }
-
-        .user-back a {
-          color: var(--text-muted);
-          text-decoration: none;
-          font-size: 13px;
-          font-weight: 600;
-          transition: color 0.2s;
-        }
-
-        .user-back a:hover {
-          color: var(--neon-blue);
-        }
-
-        .user-back span {
-          color: var(--neon-blue);
-          margin-right: 5px;
-        }
-
-        /* Ошибка */
-
-        .user-error {
-          padding: 13px 15px;
-          margin-bottom: 18px;
-          border-radius: 12px;
-          background: rgba(255, 77, 77, 0.1);
-          border: 1px solid rgba(255, 77, 77, 0.4);
-          color: #ff7777;
-          font-size: 13px;
-          display: flex;
-          justify-content: space-between;
-          gap: 10px;
-        }
-
-        .user-error button {
-          background: none;
-          border: none;
-          color: #ff7777;
-          font-size: 20px;
-          cursor: pointer;
-        }
-
-        /* Профиль */
-
-        .user-profile-card {
-          width: 100%;
-          padding: 25px;
-          margin-bottom: 35px;
-          background: var(--bg-card);
-          border: 1px solid var(--border-glow);
-          border-radius: 20px;
-          box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
-          box-sizing: border-box;
-        }
-
-        .user-profile-main {
-          display: flex;
-          align-items: center;
-          gap: 18px;
-          min-width: 0;
-        }
-
-        .user-avatar {
-          width: 82px;
-          height: 82px;
-          flex: 0 0 82px;
-          border-radius: 50%;
-          overflow: hidden;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          background: linear-gradient(
-            45deg,
-            var(--neon-blue),
-            var(--neon-purple)
-          );
-          color: white;
-          font-size: 32px;
-          font-weight: 800;
-          box-shadow: 0 0 20px rgba(0, 240, 255, 0.2);
-        }
-
-        .user-avatar img {
-          width: 100%;
-          height: 100%;
-          object-fit: cover;
-        }
-
-        .user-info {
-          flex: 1;
-          min-width: 0;
-        }
-
-        .user-info h1 {
-          color: var(--text-main);
-          font-size: 23px;
-          font-weight: 800;
-          margin: 0 0 7px;
-          overflow-wrap: anywhere;
-        }
-
-        .user-info p {
-          color: var(--text-muted);
-          font-size: 14px;
-          margin: 0;
-          overflow-wrap: anywhere;
-        }
-
-        /* Действия */
-
-        .user-actions {
-          display: flex;
-          gap: 12px;
-          margin-top: 22px;
-          width: 100%;
-        }
-
-        .user-actions button {
-          flex: 1;
-          min-width: 0;
-          min-height: 46px;
-          padding: 11px 15px;
-          border-radius: 11px;
-          font-size: 13px;
-          font-weight: 700;
-          cursor: pointer;
-          transition: 0.2s;
-        }
-
-        .user-message-button {
-          background: rgba(0, 240, 255, 0.1);
-          border: 1px solid var(--neon-blue);
-          color: var(--neon-blue);
-        }
-
-        .user-message-button:hover {
-          background: rgba(0, 240, 255, 0.2);
-        }
-
-        .user-subscribe-button {
-          background: linear-gradient(
-            90deg,
-            var(--neon-purple),
-            var(--neon-blue)
-          );
-          border: none;
-          color: white;
-        }
-
-        .user-subscribe-button.subscribed {
-          background: rgba(0, 240, 255, 0.12);
-          border: 1px solid var(--neon-blue);
-          color: var(--neon-blue);
-        }
-
-        .user-actions button:disabled {
-          cursor: default;
-          opacity: 0.8;
-        }
-
-        .subscription-status {
-          color: var(--neon-blue);
-          font-size: 12px;
-          margin-top: 15px;
-          text-align: center;
-        }
-
-        /* Заголовок публикаций */
-
-        .user-posts-section {
-          width: 100%;
-        }
-
-        .user-posts-heading {
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          margin-bottom: 20px;
-        }
-
-        .user-posts-heading h2 {
-          color: var(--neon-blue);
-          font-size: 21px;
-          margin: 0;
-          font-weight: 800;
-        }
-
-        .user-posts-heading p {
-          color: var(--text-muted);
-          font-size: 12px;
-          margin: 6px 0 0;
-        }
-
-        .posts-count {
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          min-width: 32px;
-          height: 32px;
-          padding: 0 10px;
-          border-radius: 20px;
-          background: rgba(0, 240, 255, 0.1);
-          color: var(--neon-blue);
-          font-size: 13px;
-          font-weight: 700;
-        }
-
-        /* Пустое состояние */
-
-        .user-empty-posts {
-          padding: 45px 20px;
-          text-align: center;
-          background: rgba(18, 14, 30, 0.45);
-          border: 1px dashed var(--border-glow);
-          border-radius: 18px;
-        }
-
-        .empty-icon {
-          font-size: 35px;
-          color: var(--neon-blue);
-          margin-bottom: 10px;
-        }
-
-        .user-empty-posts h3 {
-          color: var(--text-main);
-          font-size: 17px;
-          margin: 0 0 8px;
-        }
-
-        .user-empty-posts p {
-          color: var(--text-muted);
-          font-size: 13px;
-          margin: 0;
-        }
-
-        /* Публикации */
-
-        .user-posts-list {
-          display: flex;
-          flex-direction: column;
-          gap: 16px;
-          width: 100%;
-        }
-
-        .user-post-link {
-          display: block;
-          width: 100%;
-          color: inherit;
-          text-decoration: none;
-        }
-
-        .user-post-card {
-          width: 100%;
-          padding: 20px;
-          box-sizing: border-box;
-          background: var(--bg-card);
-          border: 1px solid var(--border-glow);
-          border-radius: 17px;
-          transition: border-color 0.2s, transform 0.2s;
-        }
-
-        .user-post-card:hover {
-          border-color: var(--neon-blue);
-          transform: translateY(-2px);
-        }
-
-        .user-post-top {
-          display: flex;
-          align-items: center;
-          gap: 11px;
-          margin-bottom: 17px;
-          min-width: 0;
-        }
-
-        .post-author-avatar {
-          width: 40px;
-          height: 40px;
-          flex: 0 0 40px;
-          overflow: hidden;
-          border-radius: 50%;
-          background: linear-gradient(
-            45deg,
-            var(--neon-blue),
-            var(--neon-purple)
-          );
-          color: white;
-          display: flex;
-          justify-content: center;
-          align-items: center;
-          font-weight: 700;
-        }
-
-        .post-author-avatar img {
-          width: 100%;
-          height: 100%;
-          object-fit: cover;
-        }
-
-        .post-author-info {
-          display: flex;
-          flex-direction: column;
-          min-width: 0;
-          flex: 1;
-        }
-
-        .post-author-info strong {
-          color: var(--text-main);
-          font-size: 13px;
-          overflow-wrap: anywhere;
-        }
-
-        .post-author-info span {
-          color: var(--text-muted);
-          font-size: 11px;
-          margin-top: 4px;
-        }
-
-        .user-post-top time {
-          flex-shrink: 0;
-          color: var(--text-muted);
-          font-size: 10px;
-        }
-
-        .private-label {
-          color: var(--neon-purple);
-          font-size: 12px;
-          margin-bottom: 12px;
-        }
-
-        .post-content {
-          color: var(--text-main);
-          font-size: 14px;
-          line-height: 1.7;
-          white-space: pre-wrap;
-          overflow-wrap: anywhere;
-        }
-
-        .locked-post {
-          display: flex;
-          align-items: center;
-          gap: 13px;
-          padding: 15px;
-          border-radius: 12px;
-          background: rgba(157, 78, 221, 0.08);
-          border: 1px solid rgba(157, 78, 221, 0.25);
-        }
-
-        .locked-post > span {
-          font-size: 25px;
-        }
-
-        .locked-post strong {
-          color: var(--neon-purple);
-          font-size: 13px;
-        }
-
-        .locked-post p {
-          color: var(--text-muted);
-          font-size: 12px;
-          margin: 5px 0 0;
-        }
-
-        .post-media {
-          margin-top: 15px;
-          overflow: hidden;
-          border-radius: 12px;
-        }
-
-        .post-media img,
-        .post-media video {
-          display: block;
-          width: 100%;
-          max-height: 500px;
-          object-fit: contain;
-          border-radius: 12px;
-        }
-
-        .post-footer {
-          margin-top: 16px;
-          padding-top: 13px;
-          border-top: 1px solid var(--border-glow);
-          color: var(--neon-blue);
-          font-size: 12px;
-          font-weight: 600;
-        }
-
-        /* МОБИЛЬНАЯ ВЕРСИЯ */
-
-        @media (max-width: 768px) {
-
-          .user-page {
-            padding: 20px 14px 35px;
-            max-width: 100%;
-          }
-
-          .user-back {
-            margin-bottom: 15px;
-          }
-
-          .user-profile-card {
-            padding: 18px;
-            border-radius: 17px;
-            margin-bottom: 27px;
-          }
-
-          .user-profile-main {
-            gap: 14px;
-          }
-
-          .user-avatar {
-            width: 68px;
-            height: 68px;
-            flex: 0 0 68px;
-            font-size: 26px;
-          }
-
-          .user-info h1 {
-            font-size: 19px;
-          }
-
-          .user-info p {
-            font-size: 12px;
-          }
-
-          .user-actions {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 9px;
-            margin-top: 20px;
-          }
-
-          .user-actions button {
-            width: 100%;
-            min-height: 48px;
-            padding: 9px 7px;
-            font-size: 11px;
-            line-height: 1.4;
-          }
-
-          .user-posts-heading h2 {
-            font-size: 19px;
-          }
-
-          .user-post-card {
-            padding: 16px;
-            border-radius: 15px;
-          }
-
-          .user-post-top {
-            gap: 9px;
-          }
-
-          .post-content {
-            font-size: 13px;
-          }
-
-        }
-
-        /* МАЛЕНЬКИЕ ТЕЛЕФОНЫ */
-
-        @media (max-width: 380px) {
-
-          .user-page {
-            padding-left: 10px;
-            padding-right: 10px;
-          }
-
-          .user-profile-card {
-            padding: 14px;
-          }
-
-          .user-avatar {
-            width: 58px;
-            height: 58px;
-            flex-basis: 58px;
-            font-size: 23px;
-          }
-
-          .user-info h1 {
-            font-size: 17px;
-          }
-
-          .user-actions {
-            grid-template-columns: 1fr;
-          }
-
-          .user-actions button {
-            font-size: 12px;
-          }
-
-          .user-post-top time {
-            font-size: 9px;
-          }
-
-        }
-
-      `}</style>
 
     </main>
   )

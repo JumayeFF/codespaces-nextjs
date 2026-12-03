@@ -1063,20 +1063,33 @@
 }
 /* LOGIN LOGO — THEME SWITCH */
 
-.login-logo-light {
-  display: block;
+/* LOGIN LOGO — THEME SWITCH */
+
+/* Светлая тема — тёмный логотип */
+[data-theme="light"] .login-logo-light {
+  display: block !important;
 }
 
-.login-logo-dark {
-  display: none;
+[data-theme="light"] .login-logo-dark {
+  display: none !important;
 }
 
+/* Тёмная тема — светлый логотип */
 [data-theme="dark"] .login-logo-light {
-  display: none;
+  display: none !important;
 }
 
 [data-theme="dark"] .login-logo-dark {
-  display: block;
+  display: block !important;
+}
+
+/* Тема по умолчанию */
+:root:not([data-theme]) .login-logo-light {
+  display: block !important;
+}
+
+:root:not([data-theme]) .login-logo-dark {
+  display: none !important;
 }
 /* =====================================
    SUBSCRIPTIONS — FOLLOWING COLLECTION
@@ -1218,4 +1231,265 @@
   .following-card {
     flex-basis: 210px;
   }
+}
+/* CREATOR TIERS — FORM SPACING */
+
+.creator-tier-form {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.creator-tier-field {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.creator-tier-field label {
+  display: block;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+  letter-spacing: 0.2px;
+  color: var(--text-primary);
+}
+
+.creator-tier-field .pandora-input {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.creator-tier-field small {
+  display: block;
+  margin-top: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.creator-tier-textarea {
+  min-height: 125px;
+  resize: vertical;
+  padding: 13px 15px;
+}
+
+.creator-tier-price-input::-webkit-inner-spin-button,
+.creator-tier-price-input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.creator-tier-price-input {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+.creator-tier-form-heading {
+  margin-bottom: 4px;
+}
+
+.creator-tier-form-heading h4 {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.5;
+  font-weight: 650;
+}
+
+.creator-tier-card h4 {
+  margin: 7px 0 0;
+  line-height: 1.4;
+}
+
+.creator-tier-benefits {
+  margin: 18px 0 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.creator-tier-benefits li {
+  padding-left: 3px;
+  line-height: 1.55;
+  font-size: 13px;
+}
+
+.creator-tier-list-heading {
+  margin-top: 30px;
+}
+
+@media (max-width: 600px) {
+  .creator-tier-form {
+    gap: 20px;
+  }
+
+  .creator-tier-field {
+    gap: 9px;
+  }
+
+  .creator-tier-field label {
+    font-size: 13px;
+  }
+}
+/* CREATOR TIERS — TYPOGRAPHY */
+
+.creator-tiers-heading h3 {
+  font-size: 21px;
+  line-height: 1.4;
+}
+
+.creator-tiers-heading p {
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+.creator-tier-form-heading h4,
+.creator-tier-list-heading h4 {
+  font-size: 19px;
+  line-height: 1.5;
+}
+
+.creator-tier-field label {
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.creator-tier-field .pandora-input {
+  font-size: 15px;
+}
+
+.creator-tier-field small {
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.creator-tier-textarea {
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+.creator-tier-card h4 {
+  font-size: 18px;
+}
+
+.creator-tier-level {
+  font-size: 13px;
+}
+
+.creator-tier-price strong {
+  font-size: 23px;
+}
+
+.creator-tier-price span {
+  font-size: 13px;
+}
+
+.creator-tier-benefits li {
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+.creator-tier-actions button,
+.creator-tier-archived-card button {
+  font-size: 14px;
+}
+
+.creator-tier-archived-card strong {
+  font-size: 15px;
+}
+
+.creator-tier-archived-card small {
+  font-size: 13px;
+}
+
+.creator-tier-list-heading span {
+  font-size: 14px;
+}
+
+.creator-tiers-empty {
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.creator-tiers-empty strong {
+  font-size: 16px;
+}
+
+@media (max-width: 600px) {
+  .creator-tiers-heading h3 {
+    font-size: 20px;
+  }
+
+  .creator-tier-form-heading h4,
+  .creator-tier-list-heading h4 {
+    font-size: 18px;
+  }
+
+  .creator-tier-card h4 {
+    font-size: 17px;
+  }
+
+  .creator-tier-benefits li {
+    font-size: 14px;
+  }
+}
+/* CREATOR TIERS — INFO TEXT AND SPACING */
+
+/* Информационное сообщение о монетизации */
+.creator-tiers-manager .profile-message {
+  font-size: 15px;
+  line-height: 1.65;
+  padding: 15px 18px;
+}
+
+/* Описание под заголовком */
+.creator-tiers-heading p {
+  font-size: 15px;
+  line-height: 1.7;
+}
+
+/* Заголовок списка и счётчик */
+.creator-tier-list-heading {
+  margin-bottom: 20px;
+}
+
+.creator-tier-list-heading h4 {
+  font-size: 19px;
+}
+
+.creator-tier-list-heading span {
+  font-size: 15px;
+}
+
+/* Пустое состояние */
+.creator-tiers-empty {
+  margin-top: 20px;
+  padding: 22px 18px;
+  font-size: 15px;
+  line-height: 1.7;
+}
+
+.creator-tiers-empty strong {
+  display: block;
+  margin-bottom: 7px;
+  font-size: 17px;
+}
+
+.creator-tiers-empty p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.65;
+}
+
+/* Информационные подписи */
+.creator-tier-field small {
+  font-size: 13px;
+  line-height: 1.65;
 }
