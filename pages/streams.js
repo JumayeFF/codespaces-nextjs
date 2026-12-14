@@ -17,9 +17,17 @@ export default function Streams() {
   const [cameraEnabled, setCameraEnabled] = useState(true)
   const [micEnabled, setMicEnabled] = useState(true)
 
+  // Viewer
+  const [watchingStream, setWatchingStream] = useState(null)
+  const [connectingViewer, setConnectingViewer] = useState(false)
+
   const roomRef = useRef(null)
   const streamIdRef = useRef(null)
   const videoRef = useRef(null)
+
+  const viewerRoomRef = useRef(null)
+  const viewerVideoRef = useRef(null)
+  const viewerAudioRef = useRef(null)
 
   // =========================================
   // USER
@@ -56,7 +64,7 @@ export default function Streams() {
   }, [])
 
   // =========================================
-  // AUTHORIZED API REQUEST
+  // API REQUEST
   // =========================================
 
   const apiRequest = async (url, body) => {
@@ -129,7 +137,7 @@ export default function Streams() {
   }, [loadStreams])
 
   // =========================================
-  // ATTACH LOCAL VIDEO
+  // LOCAL VIDEO
   // =========================================
 
   const attachLocalVideo = useCallback(() => {
@@ -138,10 +146,7 @@ export default function Streams() {
 
     if (!room || !video) return
 
-    for (
-      const publication of
-      room.localParticipant.videoTrackPublications.values()
-    ) {
+    for (const publication of room.localParticipant.videoTrackPublications.values()) {
       if (publication.track) {
         publication.track.attach(video)
       }
@@ -172,13 +177,9 @@ export default function Streams() {
     let createdStreamId = null
 
     try {
-      // 1. Создаём запись через сервер
-      const startResult = await apiRequest(
-        '/api/livekit/start',
-        {
-          title: streamTitle,
-        }
-      )
+      const startResult = await apiRequest('/api/livekit/start', {
+        title: streamTitle,
+      })
 
       const stream = startResult.stream
 
@@ -189,19 +190,14 @@ export default function Streams() {
       createdStreamId = stream.id
       streamIdRef.current = stream.id
 
-      // 2. Получаем токен для созданной трансляции
-      const tokenData = await apiRequest(
-        '/api/livekit/token',
-        {
-          streamId: stream.id,
-        }
-      )
+      const tokenData = await apiRequest('/api/livekit/token', {
+        streamId: stream.id,
+      })
 
       if (!tokenData.token || !tokenData.serverUrl) {
         throw new Error('Не удалось получить данные LiveKit')
       }
 
-      // 3. Создаём подключение
       room = new Room({
         adaptiveStream: true,
         dynacast: true,
@@ -223,22 +219,15 @@ export default function Streams() {
 
       roomRef.current = room
 
-      // 4. Подключаемся к LiveKit
-      await room.connect(
-        tokenData.serverUrl,
-        tokenData.token
-      )
+      await room.connect(tokenData.serverUrl, tokenData.token)
 
-      // 5. Включаем камеру и микрофон
       await room.localParticipant.setCameraEnabled(true)
       await room.localParticipant.setMicrophoneEnabled(true)
 
-      // 6. Проверяем подключение и активируем эфир на сервере
       await apiRequest('/api/livekit/activate', {
         streamId: stream.id,
       })
 
-      // 7. Обновляем интерфейс
       setIsLive(true)
       setCameraEnabled(true)
       setMicEnabled(true)
@@ -246,12 +235,9 @@ export default function Streams() {
 
       attachLocalVideo()
 
-      setTimeout(() => {
-        attachLocalVideo()
-      }, 500)
+      setTimeout(attachLocalVideo, 500)
 
       await loadStreams()
-
     } catch (err) {
       console.error('Start stream error:', err)
 
@@ -264,16 +250,19 @@ export default function Streams() {
 
       setIsLive(false)
 
-      setError(
-        err.message || 'Не удалось запустить трансляцию'
-      )
-
+      // Освобождаем запись, если запуск не удался
       if (createdStreamId) {
-        console.warn(
-          'Трансляция осталась в статусе starting:',
-          createdStreamId
-        )
+        try {
+          await apiRequest('/api/livekit/end', {
+            streamId: createdStreamId,
+          })
+        } catch (cleanupError) {
+          console.error('Stream cleanup error:', cleanupError)
+        }
       }
+
+      setError(err.message || 'Не удалось запустить трансляцию')
+      await loadStreams()
     } finally {
       setStarting(false)
     }
@@ -285,14 +274,12 @@ export default function Streams() {
 
   const toggleCamera = async () => {
     const room = roomRef.current
-
     if (!room) return
 
     try {
       const next = !cameraEnabled
 
       await room.localParticipant.setCameraEnabled(next)
-
       setCameraEnabled(next)
 
       if (next) {
@@ -312,14 +299,12 @@ export default function Streams() {
 
   const toggleMicrophone = async () => {
     const room = roomRef.current
-
     if (!room) return
 
     try {
       const next = !micEnabled
 
       await room.localParticipant.setMicrophoneEnabled(next)
-
       setMicEnabled(next)
     } catch (err) {
       console.error('Microphone error:', err)
@@ -342,7 +327,6 @@ export default function Streams() {
         throw new Error('Не найден ID трансляции')
       }
 
-      // Статус завершает сервер, а не браузер
       await apiRequest('/api/livekit/end', {
         streamId,
       })
@@ -359,11 +343,131 @@ export default function Streams() {
       setMicEnabled(true)
 
       await loadStreams()
-
     } catch (err) {
       console.error('End stream error:', err)
       setError(err.message || 'Не удалось завершить трансляцию')
     }
+  }
+
+  // =========================================
+  // VIEWER: ATTACH REMOTE TRACKS
+  // =========================================
+
+  const attachViewerTrack = (track) => {
+    if (track.kind === 'video' && viewerVideoRef.current) {
+      track.attach(viewerVideoRef.current)
+    }
+
+    if (track.kind === 'audio' && viewerAudioRef.current) {
+      track.attach(viewerAudioRef.current)
+    }
+  }
+
+  // =========================================
+  // VIEWER: WATCH STREAM
+  // =========================================
+
+  const watchStream = async (stream) => {
+    if (!user) {
+      router.push('/login')
+      return
+    }
+
+    if (stream.host_id === user.id) {
+      setError('Нельзя смотреть собственный эфир через режим зрителя')
+      return
+    }
+
+    if (viewerRoomRef.current || connectingViewer) return
+
+    setConnectingViewer(true)
+    setError('')
+
+    let room = null
+
+    try {
+      const tokenData = await apiRequest('/api/livekit/token', {
+        streamId: stream.id,
+      })
+
+      if (!tokenData.token || !tokenData.serverUrl) {
+        throw new Error('Не удалось получить данные для просмотра')
+      }
+
+      room = new Room({
+        adaptiveStream: true,
+        dynacast: true,
+      })
+
+      room.on(
+        RoomEvent.TrackSubscribed,
+        (track) => {
+          attachViewerTrack(track)
+        }
+      )
+
+      room.on(
+        RoomEvent.TrackUnsubscribed,
+        (track) => {
+          track.detach()
+        }
+      )
+
+      room.on(RoomEvent.Disconnected, () => {
+        setWatchingStream(null)
+        viewerRoomRef.current = null
+      })
+
+      viewerRoomRef.current = room
+
+      await room.connect(tokenData.serverUrl, tokenData.token)
+
+      // Подключаем уже опубликованные дорожки, если они есть
+      for (const participant of room.remoteParticipants.values()) {
+        for (const publication of participant.trackPublications.values()) {
+          if (publication.track) {
+            attachViewerTrack(publication.track)
+          }
+        }
+      }
+
+      setWatchingStream(stream)
+    } catch (err) {
+      console.error('Viewer connection error:', err)
+
+      if (room) {
+        room.disconnect()
+      }
+
+      viewerRoomRef.current = null
+      setWatchingStream(null)
+
+      setError(err.message || 'Не удалось подключиться к трансляции')
+    } finally {
+      setConnectingViewer(false)
+    }
+  }
+
+  // =========================================
+  // VIEWER: STOP WATCHING
+  // =========================================
+
+  const stopWatching = () => {
+    if (viewerRoomRef.current) {
+      viewerRoomRef.current.disconnect()
+      viewerRoomRef.current = null
+    }
+
+    if (viewerVideoRef.current) {
+      viewerVideoRef.current.srcObject = null
+    }
+
+    if (viewerAudioRef.current) {
+      viewerAudioRef.current.srcObject = null
+    }
+
+    setWatchingStream(null)
+    setError('')
   }
 
   // =========================================
@@ -376,6 +480,11 @@ export default function Streams() {
         roomRef.current.disconnect()
         roomRef.current = null
       }
+
+      if (viewerRoomRef.current) {
+        viewerRoomRef.current.disconnect()
+        viewerRoomRef.current = null
+      }
     }
   }, [])
 
@@ -386,9 +495,7 @@ export default function Streams() {
   if (loading) {
     return (
       <main className="streams-page">
-        <div className="streams-loading">
-          Загрузка...
-        </div>
+        <div className="streams-loading">Загрузка...</div>
       </main>
     )
   }
@@ -398,15 +505,9 @@ export default function Streams() {
 
       <header className="streams-header">
         <div>
-          <div className="streams-eyebrow">
-            GOLDA LIVE
-          </div>
-
+          <div className="streams-eyebrow">GOLDA LIVE</div>
           <h1>Прямые трансляции</h1>
-
-          <p>
-            Смотри эфиры авторов и запускай собственные.
-          </p>
+          <p>Смотри эфиры авторов и запускай собственные.</p>
         </div>
 
         <div className="streams-live-indicator">
@@ -425,15 +526,9 @@ export default function Streams() {
 
       {!isLive ? (
         <section className="streams-create-card">
-
           <div className="streams-create-info">
             <div className="streams-create-icon">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.7"
-              >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
                 <rect x="3" y="6" width="18" height="13" rx="3" />
                 <path d="M10 10l5 2.5-5 2.5v-5z" />
               </svg>
@@ -441,15 +536,11 @@ export default function Streams() {
 
             <div>
               <h2>Начни свой эфир</h2>
-              <p>
-                Подключи камеру и общайся со своей аудиторией.
-              </p>
+              <p>Подключи камеру и общайся со своей аудиторией.</p>
             </div>
           </div>
 
-          <label htmlFor="stream-title">
-            Название трансляции
-          </label>
+          <label htmlFor="stream-title">Название трансляции</label>
 
           <input
             id="stream-title"
@@ -477,32 +568,20 @@ export default function Streams() {
               Для запуска трансляции необходимо войти в аккаунт.
             </p>
           )}
-
         </section>
       ) : (
         <section className="streams-broadcast-card">
-
           <div className="streams-broadcast-header">
             <div>
-              <span className="streams-live-tag">
-                ● В ЭФИРЕ
-              </span>
-
+              <span className="streams-live-tag">● В ЭФИРЕ</span>
               <h2>Твоя трансляция</h2>
             </div>
 
-            <span className="streams-host-label">
-              Ведущий
-            </span>
+            <span className="streams-host-label">Ведущий</span>
           </div>
 
           <div className="streams-video-wrapper">
-            <video
-              ref={videoRef}
-              autoPlay
-              muted
-              playsInline
-            />
+            <video ref={videoRef} autoPlay muted playsInline />
 
             {!cameraEnabled && (
               <div className="streams-camera-off">
@@ -512,23 +591,18 @@ export default function Streams() {
           </div>
 
           <div className="streams-controls">
-
             <button
               onClick={toggleMicrophone}
               className={!micEnabled ? 'disabled' : ''}
             >
-              {micEnabled
-                ? 'Микрофон включён'
-                : 'Микрофон выключен'}
+              {micEnabled ? 'Микрофон включён' : 'Микрофон выключен'}
             </button>
 
             <button
               onClick={toggleCamera}
               className={!cameraEnabled ? 'disabled' : ''}
             >
-              {cameraEnabled
-                ? 'Камера включена'
-                : 'Камера выключена'}
+              {cameraEnabled ? 'Камера включена' : 'Камера выключена'}
             </button>
 
             <button
@@ -537,20 +611,57 @@ export default function Streams() {
             >
               Завершить эфир
             </button>
-
           </div>
 
           <p className="streams-hint">
             Не закрывай страницу, пока идёт трансляция.
           </p>
+        </section>
+      )}
 
+      {/* VIEWER PLAYER */}
+
+      {watchingStream && (
+        <section className="streams-broadcast-card streams-viewer-card">
+          <div className="streams-broadcast-header">
+            <div>
+              <span className="streams-live-tag">● LIVE</span>
+              <h2>{watchingStream.title}</h2>
+            </div>
+
+            <span className="streams-host-label">Просмотр</span>
+          </div>
+
+          <div className="streams-video-wrapper">
+            <video
+              ref={viewerVideoRef}
+              autoPlay
+              playsInline
+              controls
+            />
+          </div>
+
+          <audio
+            ref={viewerAudioRef}
+            autoPlay
+            controls
+            className="streams-viewer-audio"
+          />
+
+          <div className="streams-controls">
+            <button
+              className="streams-end-button"
+              onClick={stopWatching}
+            >
+              Отключиться от эфира
+            </button>
+          </div>
         </section>
       )}
 
       {/* STREAM LIST */}
 
       <section className="streams-list-section">
-
         <div className="streams-section-heading">
           <div>
             <h2>Активные эфиры</h2>
@@ -562,15 +673,9 @@ export default function Streams() {
 
         {streams.length === 0 ? (
           <div className="streams-empty">
-            <div className="streams-empty-icon">
-              ◉
-            </div>
-
+            <div className="streams-empty-icon">◉</div>
             <h3>Пока нет активных эфиров</h3>
-
-            <p>
-              Здесь появятся трансляции авторов Golda.
-            </p>
+            <p>Здесь появятся трансляции авторов Golda.</p>
           </div>
         ) : (
           <div className="streams-grid">
@@ -580,13 +685,8 @@ export default function Streams() {
                 className="streams-list-card"
               >
                 <div className="streams-list-preview">
-                  <span className="streams-live-tag">
-                    ● LIVE
-                  </span>
-
-                  <span className="streams-play-icon">
-                    ▶
-                  </span>
+                  <span className="streams-live-tag">● LIVE</span>
+                  <span className="streams-play-icon">▶</span>
                 </div>
 
                 <div className="streams-list-info">
@@ -594,22 +694,37 @@ export default function Streams() {
 
                   <p>
                     Начало:{' '}
-                    {new Date(stream.started_at).toLocaleString()}
+                    {stream.started_at
+                      ? new Date(stream.started_at).toLocaleString()
+                      : 'Не указано'}
                   </p>
 
                   <span>
                     Автор: {stream.host_id.slice(0, 8)}
                   </span>
 
-                  <small>
-                    Просмотр будет подключён следующим этапом
-                  </small>
+                  <button
+                    className="streams-watch-button"
+                    onClick={() => watchStream(stream)}
+                    disabled={
+                      connectingViewer ||
+                      Boolean(watchingStream) ||
+                      stream.host_id === user?.id
+                    }
+                  >
+                    {stream.host_id === user?.id
+                      ? 'Ваш эфир'
+                      : watchingStream?.id === stream.id
+                        ? 'Вы смотрите этот эфир'
+                        : connectingViewer
+                          ? 'Подключение...'
+                          : 'Смотреть эфир'}
+                  </button>
                 </div>
               </article>
             ))}
           </div>
         )}
-
       </section>
 
       <style jsx>{`
@@ -744,7 +859,8 @@ export default function Streams() {
           cursor: pointer;
         }
 
-        .streams-start-button:disabled {
+        .streams-start-button:disabled,
+        .streams-watch-button:disabled {
           opacity: .5;
           cursor: not-allowed;
         }
@@ -912,13 +1028,29 @@ export default function Streams() {
         }
 
         .streams-list-info p,
-        .streams-list-info span,
-        .streams-list-info small {
+        .streams-list-info span {
           display: block;
           color: var(--text-secondary);
           font-size: 11px;
           margin: 5px 0;
           overflow-wrap: anywhere;
+        }
+
+        .streams-watch-button {
+          width: 100%;
+          min-height: 42px;
+          margin-top: 12px;
+          border: 0;
+          border-radius: 10px;
+          background: var(--blue);
+          color: #080910;
+          font-weight: 800;
+          cursor: pointer;
+        }
+
+        .streams-viewer-audio {
+          width: 100%;
+          margin-top: 12px;
         }
 
         .streams-error {
@@ -963,6 +1095,10 @@ export default function Streams() {
 
           .streams-start-button {
             width: 100%;
+          }
+
+          .streams-grid {
+            grid-template-columns: 1fr;
           }
         }
       `}</style>
