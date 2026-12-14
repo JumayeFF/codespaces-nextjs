@@ -1,7 +1,7 @@
 import Head from 'next/head'
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/router'
-
+import '../styles/streams.css'
 import '../styles/profile.css'
 import '../global.css'
 import '../styles/themes.css'
