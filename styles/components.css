@@ -1493,3 +1493,139 @@
   font-size: 13px;
   line-height: 1.65;
 }
+/* =========================================
+   HEADER — ALL THEMES
+========================================= */
+
+.app-header {
+  background:
+    linear-gradient(
+      110deg,
+      rgba(255, 255, 255, 0.035),
+      transparent 60%
+    ),
+    color-mix(in srgb, var(--bg-secondary) 88%, transparent);
+
+  border-bottom: 1px solid var(--border);
+
+  box-shadow: var(--glass-shadow);
+}
+
+/* Поиск */
+
+.header-search-input {
+  background: color-mix(in srgb, var(--bg-deep) 82%, transparent);
+  border: 1px solid var(--border);
+  color: var(--text-main);
+}
+
+.header-search-input::placeholder {
+  color: var(--text-muted);
+}
+
+.header-search-input:focus {
+  background: var(--bg-secondary);
+  border-color: var(--border-hover);
+  box-shadow: 0 0 0 3px var(--blue-soft);
+}
+
+/* Выпадающий список */
+
+.header-search-dropdown {
+  background: color-mix(in srgb, var(--bg-card) 94%, var(--bg-deep));
+  border: 1px solid var(--border);
+  box-shadow: var(--glass-shadow);
+}
+
+.header-search-result {
+  border-bottom-color: var(--border);
+}
+
+.header-search-result-link:hover .header-search-result {
+  background: var(--blue-soft);
+}
+
+/* Аватар без фотографии */
+
+.header-search-avatar {
+  background: linear-gradient(
+    135deg,
+    var(--blue),
+    var(--purple)
+  );
+
+  border-color: var(--border);
+  color: var(--bg-deep);
+  box-shadow: 0 3px 12px var(--blue-soft);
+}
+
+/* Тексты */
+
+.header-search-user-name {
+  color: var(--text-main);
+}
+
+.header-search-username,
+.header-search-message {
+  color: var(--text-muted);
+}
+/* =========================================
+   HEADER — FORCE THEME COLORS
+========================================= */
+
+/* BLACK + RED */
+[data-theme="black-red"] .app-header {
+  background: rgba(15, 10, 10, 0.94) !important;
+  border-bottom: 1px solid rgba(225, 59, 67, 0.25) !important;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.3) !important;
+}
+
+/* ORANGE */
+[data-theme="orange"] .app-header {
+  background: rgba(28, 17, 10, 0.94) !important;
+  border-bottom: 1px solid rgba(242, 140, 50, 0.25) !important;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.3) !important;
+}
+
+/* NAVY */
+[data-theme="navy"] .app-header {
+  background: rgba(10, 20, 36, 0.95) !important;
+  border-bottom: 1px solid rgba(98, 137, 197, 0.25) !important;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.3) !important;
+}
+
+/* GREEN + MILK */
+[data-theme="green-milk"] .app-header {
+  background: rgba(17, 32, 23, 0.95) !important;
+  border-bottom: 1px solid rgba(169, 201, 154, 0.25) !important;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.3) !important;
+}
+
+/* HEADER SEARCH */
+[data-theme="black-red"] .header-search-input,
+[data-theme="black-red"] .header-search-dropdown {
+  background-color: #191011 !important;
+  border-color: rgba(225, 59, 67, 0.3) !important;
+  color: #f2eeee !important;
+}
+
+[data-theme="orange"] .header-search-input,
+[data-theme="orange"] .header-search-dropdown {
+  background-color: #21160f !important;
+  border-color: rgba(242, 140, 50, 0.3) !important;
+  color: #f5eee7 !important;
+}
+
+[data-theme="navy"] .header-search-input,
+[data-theme="navy"] .header-search-dropdown {
+  background-color: #111e30 !important;
+  border-color: rgba(98, 137, 197, 0.3) !important;
+  color: #e5edf8 !important;
+}
+
+[data-theme="green-milk"] .header-search-input,
+[data-theme="green-milk"] .header-search-dropdown {
+  background-color: #19291e !important;
+  border-color: rgba(169, 201, 154, 0.3) !important;
+  color: #f0f0df !important;
+}

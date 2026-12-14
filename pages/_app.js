@@ -24,12 +24,26 @@ export default function App({ Component, pageProps }) {
 
   const isLoginPage = router.pathname === '/login'
 
-  // Глобальная тема
+    // Глобальная тема
   useEffect(() => {
-    const applyTheme = (theme) => {
-      const validTheme = theme === 'light' ? 'light' : 'dark'
+    const availableThemes = [
+      'dark',
+      'light',
+      'black-red',
+      'orange',
+      'navy',
+      'green-milk',
+    ]
 
-      document.documentElement.setAttribute('data-theme', validTheme)
+    const applyTheme = (theme) => {
+      const validTheme = availableThemes.includes(theme)
+        ? theme
+        : 'dark'
+
+      document.documentElement.setAttribute(
+        'data-theme',
+        validTheme
+      )
 
       try {
         localStorage.setItem('neovoid-theme', validTheme)

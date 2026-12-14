@@ -15,33 +15,32 @@ export default function Header({ isHovered }) {
   const searchAbortControllerRef = useRef(null)
 
   const [theme, setTheme] = useState('dark')
-  const isLight = theme === 'light'
 
-  // Отслеживание темы
-  useEffect(() => {
-    const updateTheme = () => {
-      const currentTheme =
-        document.documentElement.getAttribute('data-theme') || 'dark'
+// Отслеживание темы
+useEffect(() => {
+  const updateTheme = () => {
+    const currentTheme =
+      document.documentElement.getAttribute('data-theme') || 'dark'
 
-      setTheme(currentTheme)
-    }
+    setTheme(currentTheme)
+  }
 
-    updateTheme()
+  updateTheme()
 
-    window.addEventListener('neovoid-theme-change', updateTheme)
+  window.addEventListener('neovoid-theme-change', updateTheme)
 
-    const observer = new MutationObserver(updateTheme)
+  const observer = new MutationObserver(updateTheme)
 
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ['data-theme'],
-    })
+  observer.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ['data-theme'],
+  })
 
-    return () => {
-      window.removeEventListener('neovoid-theme-change', updateTheme)
-      observer.disconnect()
-    }
-  }, [])
+  return () => {
+    window.removeEventListener('neovoid-theme-change', updateTheme)
+    observer.disconnect()
+  }
+}, [])
 
   // Получение пользователя
   useEffect(() => {
@@ -166,10 +165,9 @@ export default function Header({ isHovered }) {
     return null
   }
 
-  const logoSrc = isLight
-    ? '/Neovoid/03_Orbit/Logo_On_Light.svg'
-    : '/Neovoid/03_Orbit/Logo_On_Dark.svg'
-
+  const logoSrc = theme === 'light'
+  ? '/Neovoid/03_Orbit/Logo_On_Light.svg'
+  : '/Neovoid/03_Orbit/Logo_On_Dark.svg'
   return (
     <header
       className="app-header"

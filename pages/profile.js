@@ -30,31 +30,51 @@ export default function Profile() {
   const router = useRouter()
 
   // Загрузка сохранённой темы
-  useEffect(() => {
-    try {
-      const savedTheme = localStorage.getItem('neovoid-theme') || 'dark'
-      setTheme(savedTheme)
-    } catch (error) {
-      console.error('Ошибка загрузки темы:', error)
-    }
-  }, [])
+  
+// Загрузка сохранённой темы
+useEffect(() => {
+  const availableThemes = [
+    'dark',
+    'light',
+    'black-red',
+    'orange',
+    'navy',
+    'green-milk',
+  ]
+
+  try {
+    const savedTheme = localStorage.getItem('neovoid-theme')
+    const selectedTheme = availableThemes.includes(savedTheme)
+      ? savedTheme
+      : 'dark'
+
+    setTheme(selectedTheme)
+    document.documentElement.setAttribute('data-theme', selectedTheme)
+  } catch (error) {
+    console.error('Ошибка загрузки темы:', error)
+    document.documentElement.setAttribute('data-theme', 'dark')
+  }
+}, [])
+
 
   // Изменение темы
   const handleThemeChange = (newTheme) => {
-    setTheme(newTheme)
+  setTheme(newTheme)
 
-    try {
-      localStorage.setItem('neovoid-theme', newTheme)
-    } catch (error) {
-      console.error('Ошибка сохранения темы:', error)
-    }
-
-    window.dispatchEvent(
-      new CustomEvent('neovoid-theme-change', {
-        detail: newTheme,
-      })
-    )
+  try {
+    localStorage.setItem('neovoid-theme', newTheme)
+  } catch (error) {
+    console.error('Ошибка сохранения темы:', error)
   }
+
+  document.documentElement.setAttribute('data-theme', newTheme)
+
+  window.dispatchEvent(
+    new CustomEvent('neovoid-theme-change', {
+      detail: newTheme,
+    })
+  )
+}
 
   // Загрузка данных
   useEffect(() => {
@@ -432,67 +452,104 @@ export default function Profile() {
 
         </form>
 
-        {/* Оформление */}
-        <div className="profile-settings-divider" />
+        
+{/* Оформление */}
+<div className="profile-settings-divider" />
 
-        <div className="theme-settings">
-          <div className="theme-settings-heading">
-            <div>
-              <h3>Оформление</h3>
-              <p>Выберите внешний вид NEOVOID</p>
-            </div>
+<div className="theme-settings">
+  <div className="theme-settings-heading">
+    <div>
+      <h3>Оформление</h3>
+      <p>Выберите внешний вид Golda</p>
+    </div>
 
-            <span className="theme-settings-icon">◐</span>
-          </div>
+    <span className="theme-settings-icon">◐</span>
+  </div>
 
-          <div className="theme-options">
+  <div className="theme-options">
 
-            <button
-              type="button"
-              className={`theme-option ${theme === 'dark' ? 'selected' : ''}`}
-              onClick={() => handleThemeChange('dark')}
-              aria-pressed={theme === 'dark'}
-            >
-              <span className="theme-preview dark-preview">
-                <span />
-                <span />
-                <span />
-              </span>
+    {[
+      {
+        id: 'dark',
+        name: 'Тёмная',
+        description: 'Dark mode',
+        colors: ['#080910', '#171923', '#8299ed'],
+      },
+      {
+        id: 'light',
+        name: 'Светлая',
+        description: 'Light mode',
+        colors: ['#e7e9f2', '#ffffff', '#8299d5'],
+      },
+      {
+        id: 'black-red',
+        name: 'Black & Red',
+        description: 'Чёрный и красный',
+        colors: ['#090909', '#222225', '#e13b43'],
+      },
+      {
+        id: 'orange',
+        name: 'Orange',
+        description: 'Тёмный и оранжевый',
+        colors: ['#120d09', '#2a1c14', '#f28c32'],
+      },
+      {
+        id: 'navy',
+        name: 'Navy',
+        description: 'Глубокий синий',
+        colors: ['#080f1d', '#142237', '#6289c5'],
+      },
+      {
+        id: 'green-milk',
+        name: 'Green & Milk',
+        description: 'Зелёный и молочный',
+        colors: ['#101b15', '#263c2d', '#a9c99a'],
+      },
+    ].map((item) => (
+      <button
+        key={item.id}
+        type="button"
+        className={`theme-option ${
+          theme === item.id ? 'selected' : ''
+        }`}
+        onClick={() => handleThemeChange(item.id)}
+        aria-pressed={theme === item.id}
+      >
+        <span
+          className="theme-preview"
+          style={{
+            background: item.colors[0],
+            border: '1px solid rgba(255,255,255,0.12)',
+          }}
+        >
+          {item.colors.map((color, index) => (
+            <span
+              key={index}
+              style={{
+                background: color,
+                display: 'block',
+                width: '12px',
+                height: '12px',
+                borderRadius: '50%',
+              }}
+            />
+          ))}
+        </span>
 
-              <span className="theme-option-info">
-                <strong>Тёмная</strong>
-                <small>Dark mode</small>
-              </span>
+        <span className="theme-option-info">
+          <strong>{item.name}</strong>
+          <small>{item.description}</small>
+        </span>
 
-              <span className="theme-check">
-                {theme === 'dark' ? '✓' : ''}
-              </span>
-            </button>
+        <span className="theme-check">
+          {theme === item.id ? '✓' : ''}
+        </span>
+      </button>
+    ))}
 
-            <button
-              type="button"
-              className={`theme-option ${theme === 'light' ? 'selected' : ''}`}
-              onClick={() => handleThemeChange('light')}
-              aria-pressed={theme === 'light'}
-            >
-              <span className="theme-preview light-preview">
-                <span />
-                <span />
-                <span />
-              </span>
+  </div>
+</div>
 
-              <span className="theme-option-info">
-                <strong>Светлая</strong>
-                <small>Light mode</small>
-              </span>
-
-              <span className="theme-check">
-                {theme === 'light' ? '✓' : ''}
-              </span>
-            </button>
-
-          </div>
-        </div>
 
         <div className="profile-settings-divider" />
 

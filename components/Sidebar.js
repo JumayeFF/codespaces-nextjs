@@ -36,6 +36,15 @@ const SubscriptionsIcon = () => (
   </svg>
 )
 
+const StreamIcon = () => (
+  <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+    <rect x="3" y="6" width="18" height="13" rx="3" />
+    <path d="M10 10l5 2.5-5 2.5v-5z" />
+    <path d="M8 3l-2 3" />
+    <path d="M16 3l2 3" />
+  </svg>
+)
+
 const ProfileIcon = () => (
   <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
     <circle cx="12" cy="8" r="3.5" />
@@ -68,43 +77,43 @@ export default function Sidebar({ isHovered, setIsHovered }) {
     let isActive = true
 
     const loadUserData = async (userId) => {
-  const [profileResult, walletResult, adminResult] = await Promise.all([
-    supabase
-      .from('profiles')
-      .select('*')
-      .eq('id', userId)
-      .maybeSingle(),
+      const [profileResult, walletResult, adminResult] = await Promise.all([
+        supabase
+          .from('profiles')
+          .select('*')
+          .eq('id', userId)
+          .maybeSingle(),
 
-    supabase
-      .from('wallets')
-      .select('*')
-      .eq('user_id', userId)
-      .maybeSingle(),
+        supabase
+          .from('wallets')
+          .select('*')
+          .eq('user_id', userId)
+          .maybeSingle(),
 
-    supabase.rpc('is_admin'),
-  ])
+        supabase.rpc('is_admin'),
+      ])
 
-  if (!isActive) return
+      if (!isActive) return
 
-  if (profileResult.error) {
-    console.error('Profile error:', profileResult.error)
-  } else {
-    setProfile(profileResult.data)
-  }
+      if (profileResult.error) {
+        console.error('Profile error:', profileResult.error)
+      } else {
+        setProfile(profileResult.data)
+      }
 
-  if (walletResult.error) {
-    console.error('Wallet error:', walletResult.error)
-  } else {
-    setWallet(walletResult.data)
-  }
+      if (walletResult.error) {
+        console.error('Wallet error:', walletResult.error)
+      } else {
+        setWallet(walletResult.data)
+      }
 
-  if (adminResult.error) {
-    console.error('Admin check error:', adminResult.error)
-    setIsAdmin(false)
-  } else {
-    setIsAdmin(adminResult.data === true)
-  }
-}
+      if (adminResult.error) {
+        console.error('Admin check error:', adminResult.error)
+        setIsAdmin(false)
+      } else {
+        setIsAdmin(adminResult.data === true)
+      }
+    }
 
     const checkUser = async () => {
       const { data, error } = await supabase.auth.getSession()
@@ -152,6 +161,7 @@ export default function Sidebar({ isHovered, setIsHovered }) {
         setProfile(null)
         setWallet(null)
         setUnreadCount(0)
+        setIsAdmin(false)
       }
     })
 
@@ -259,22 +269,23 @@ export default function Sidebar({ isHovered, setIsHovered }) {
   }
 
   const navigation = [
-  { href: '/', icon: <HomeIcon />, label: 'Главная' },
-  { href: '/chats', icon: <ChatIcon />, label: 'Чаты' },
-  { href: '/subscriptions', icon: <SubscriptionsIcon />, label: 'Подписки' },
-  { href: '/my-posts', icon: <PostsIcon />, label: 'Мои посты' },
-  { href: '/profile', icon: <ProfileIcon />, label: 'Профиль' },
+    { href: '/', icon: <HomeIcon />, label: 'Главная' },
+    { href: '/chats', icon: <ChatIcon />, label: 'Чаты' },
+    { href: '/subscriptions', icon: <SubscriptionsIcon />, label: 'Подписки' },
+    { href: '/streams', icon: <StreamIcon />, label: 'Стримы' },
+    { href: '/my-posts', icon: <PostsIcon />, label: 'Мои посты' },
+    { href: '/profile', icon: <ProfileIcon />, label: 'Профиль' },
 
-  ...(isAdmin
-    ? [
-        {
-          href: '/admin',
-          icon: <AdminIcon />,
-          label: 'Админ-панель',
-        },
-      ]
-    : []),
-]
+    ...(isAdmin
+      ? [
+          {
+            href: '/admin',
+            icon: <AdminIcon />,
+            label: 'Админ-панель',
+          },
+        ]
+      : []),
+  ]
 
   const isActive = (href) => {
     if (href === '/') return router.pathname === '/'
